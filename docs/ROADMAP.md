@@ -22,13 +22,14 @@ this is done. Each step lands as its own PR.
        `pnpm format` is part of `verify` and CI; `FocusSpikeScreen` is deleted;
        [ADR-0017](adr/ADR-0017-rn-shell-mobile-first.md) records the
        mobile-first RN pivot.
-2. [ ] **Pluggable debrid.** End users may use any debrid service, so the
+2. [x] **Pluggable debrid** (2026-12-16, [ADR-0018](adr/ADR-0018-user-selectable-debrid-provider.md)). End users may use any debrid service, so the
        provider is a user setting: a provider picker in Settings with one
        credentials form per provider, a TorBox provider next to Real-Debrid, and
        "none" for addons that already return direct links. Stored settings move
        to a provider-neutral shape, migrating the old Real-Debrid token. A new
-       ADR supersedes ADR-0013's single-provider wording. Check early whether
-       the TorBox API can be called from a browser (CORS).
+       ADR supersedes ADR-0013's single-provider wording. **Still open:**
+       whether the TorBox API can be called from a browser (CORS) is
+       unconfirmed; step 5 checks it on a real build.
 3. [ ] **Find content without TMDB.** Home rows from installed addons'
        catalogs, a catalog browse screen for VOD addons, and search that also
        queries addons that support it, merged with TMDB results when a key is

@@ -1,6 +1,8 @@
 # ADR-0013 — Debrid resolver: Real-Debrid (v1), streams pivot to IMDb
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [ADR-0018](ADR-0018-user-selectable-debrid-provider.md) (the provider is a
+  user setting)
 - Date: 2026-07-08
 
 ## Context

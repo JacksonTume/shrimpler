@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The RN shell's composition root — the one place concrete mobile adapters meet
 // the pure core. Mirrors the web shell's createWebCore: same provider wiring,
-// same two storage keys (imported from shared-ui so RN and web read the same
+// same storage keys (from shared-ui and core, so RN and web read the same
 // persisted settings), swapping the browser adapters for RN ones.
 //
 // Unlike web, there is no build-time env fallback for keys (no import.meta):
 // keys are entered at runtime via the Settings screen and read back from storage
 // here; absent → no provider, and the app runs on addon meta alone.
 
-import { createCore, RealDebridProvider, TmdbProvider } from "@shrimpler/core";
+import {
+  createCore,
+  createDebridProvider,
+  loadDebridSettings,
+  TmdbProvider,
+} from "@shrimpler/core";
 import type {
   Core,
   DebridProvider,
@@ -16,10 +21,7 @@ import type {
   MetadataProvider,
   StorageAdapter,
 } from "@shrimpler/core";
-import {
-  REAL_DEBRID_TOKEN_STORAGE_KEY,
-  TMDB_API_KEY_STORAGE_KEY,
-} from "@shrimpler/shared-ui";
+import { TMDB_API_KEY_STORAGE_KEY } from "@shrimpler/shared-ui";
 import { RnHttpAdapter } from "./adapters/rn-http";
 import { RnStorageAdapter } from "./adapters/rn-storage";
 import { RnVideoPlayerAdapter } from "./adapters/rn-video-player";
@@ -43,10 +45,8 @@ async function debridProvider(
   http: HttpAdapter,
   storage: StorageAdapter,
 ): Promise<DebridProvider | undefined> {
-  const token = await storage.get<string>(REAL_DEBRID_TOKEN_STORAGE_KEY);
-  return token === null || token === ""
-    ? undefined
-    : new RealDebridProvider({ http, token });
+  // Debrid service + key (ADR-0018), migrating a legacy Real-Debrid token.
+  return createDebridProvider(await loadDebridSettings(storage), http);
 }
 
 // Async because the addon engine loads persisted state at startup and the TMDB

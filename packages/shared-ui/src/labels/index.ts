@@ -147,12 +147,19 @@ export const labels = {
     "Optional. Enables richer metadata (posters, descriptions, episodes). Get a free key at themoviedb.org.",
   tmdbKeyActive: "Metadata provider active",
   tmdbKeyInactive: "No metadata provider configured",
-  // Real-Debrid is a stream resolver, not a content source (ADR-0005/0013):
-  // it turns a source the user already added into a playable link. Naming it is
-  // neutrality-safe. The token is user-supplied and stored locally (§14.3).
-  debridTokenLabel: "Real-Debrid token",
+  // Debrid services are stream resolvers, not content sources (ADR-0005/
+  // 0018): they turn a source the user already added into a playable link.
+  // Naming them is neutrality-safe. Keys are user-supplied and stored locally
+  // (§14.3).
+  debridTitle: "Debrid service",
+  debridProviderNone: "None",
+  debridProviderNames: {
+    "real-debrid": "Real-Debrid",
+    torbox: "TorBox",
+  },
+  debridTokenLabel: "API key",
   debridTokenHint:
-    "Optional. Enables playback of torrent sources through your Real-Debrid account.",
+    "Optional. Lets torrent sources play through your debrid account. Pick your service, paste its API key, and save.",
   debridTokenActive: "Debrid provider active",
   debridTokenInactive: "No debrid provider configured",
   save: "Save",

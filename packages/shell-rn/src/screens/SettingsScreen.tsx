@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Settings screen — the RN mirror of the web SettingsScreen. Runtime entry and
-// persistence of the TMDB API key and Real-Debrid token (§5, §14.3): user-
+// persistence of the TMDB API key and the debrid service + key (§5, §14.3,
+// ADR-0018): user-
 // supplied, stored locally via the StorageAdapter, and applied by rebuilding the
 // core (reloadCore, from the composition root). On mobile this is the *only* way
 // to supply them — unlike web there is no build-time env fallback. TMDB is a
-// metadata provider (presentation data only, §5.1) and Real-Debrid a stream
-// resolver, so naming them is neutrality-safe. Copy routes through labels.
+// metadata provider (presentation data only, §5.1) and debrid services are
+// stream resolvers, so naming them is neutrality-safe. Copy routes through labels.
 
+import type { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import {
+  DEBRID_CHOICES,
   labels,
   useDebridSettings,
   useTmdbSettings,
 } from "@shrimpler/shared-ui";
+import type { DebridChoice } from "@shrimpler/shared-ui";
 import {
   Button,
   Callout,
@@ -43,6 +47,7 @@ function SettingKey({
   inactiveLabel,
   justSaved,
   testID,
+  children,
 }: {
   label: string;
   hint: string;
@@ -56,9 +61,12 @@ function SettingKey({
   inactiveLabel: string;
   justSaved: boolean;
   testID: string;
+  /** Rendered above the field (e.g. a provider picker). */
+  children?: ReactNode;
 }) {
   return (
     <Card>
+      {children}
       <TextField
         testID={testID}
         label={label}
@@ -83,6 +91,43 @@ function SettingKey({
         </Callout>
       </View>
     </Card>
+  );
+}
+
+function choiceLabel(choice: DebridChoice): string {
+  return choice === "none"
+    ? labels.debridProviderNone
+    : labels.debridProviderNames[choice];
+}
+
+/** Which debrid service to use: one toggle button per choice. */
+function DebridPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: DebridChoice;
+  onChange: (choice: DebridChoice) => void;
+  disabled: boolean;
+}) {
+  return (
+    <View style={styles.picker}>
+      <Text style={styles.pickerTitle}>{labels.debridTitle}</Text>
+      <View style={styles.pickerRow}>
+        {DEBRID_CHOICES.map((choice) => (
+          <Button
+            key={choice}
+            testID={`debrid-choice-${choice}`}
+            size="sm"
+            variant={choice === value ? "primary" : "ghost"}
+            onPress={() => onChange(choice)}
+            disabled={disabled}
+          >
+            {choiceLabel(choice)}
+          </Button>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -126,10 +171,20 @@ export function SettingsScreen({
           onClear={() => void debrid.clear()}
           isSaving={debrid.isSaving}
           active={debrid.hasDebrid}
-          activeLabel={labels.debridTokenActive}
+          activeLabel={
+            debrid.activeProvider === undefined
+              ? labels.debridTokenActive
+              : `${labels.debridTokenActive}: ${choiceLabel(debrid.activeProvider)}`
+          }
           inactiveLabel={labels.debridTokenInactive}
           justSaved={debrid.justSaved}
-        />
+        >
+          <DebridPicker
+            value={debrid.provider}
+            onChange={debrid.setProvider}
+            disabled={debrid.isSaving}
+          />
+        </SettingKey>
       </ScrollView>
     </Screen>
   );
@@ -149,4 +204,11 @@ const styles = StyleSheet.create({
   dotOn: { backgroundColor: color.seafoam },
   dotOff: { backgroundColor: color.sandFaint },
   status: { marginBottom: 0 },
+  picker: { marginBottom: space.lg },
+  pickerTitle: {
+    marginBottom: space.sm,
+    color: color.sandDim,
+    fontSize: fontSize.small,
+  },
+  pickerRow: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
 });

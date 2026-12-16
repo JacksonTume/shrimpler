@@ -8,6 +8,7 @@
 
 import type { HttpAdapter } from "../adapters/http";
 import type { DebridProvider } from "./provider";
+import { isVideoPath, magnetFromHash } from "./files";
 
 export interface RealDebridProviderOptions {
   http: HttpAdapter;
@@ -25,20 +26,6 @@ export interface RealDebridProviderOptions {
 }
 
 const API_BASE = "https://api.real-debrid.com/rest/1.0";
-
-const VIDEO_EXTENSIONS = [
-  ".mp4",
-  ".mkv",
-  ".avi",
-  ".mov",
-  ".m4v",
-  ".webm",
-  ".ts",
-  ".wmv",
-  ".flv",
-  ".mpg",
-  ".mpeg",
-];
 
 // --- Real-Debrid response shapes (only the fields we map) --------------------
 
@@ -62,15 +49,6 @@ interface RdTorrentInfo {
 
 interface RdUnrestrict {
   download: string;
-}
-
-function magnetFromHash(infoHash: string): string {
-  return `magnet:?xt=urn:btih:${infoHash}`;
-}
-
-function isVideoPath(path: string): boolean {
-  const lower = path.toLowerCase();
-  return VIDEO_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 /** RD file id to select: honour `fileIdx` as an index into the file list, else

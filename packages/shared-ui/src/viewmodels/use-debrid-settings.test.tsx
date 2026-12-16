@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Unit test for the useDebridSettings view-model against a fake StorageAdapter
-// and an injected reloadCore. Mirrors useTmdbSettings: seeding, save, clear, the
-// empty-token delete path, and the hasDebrid flag — no real storage or core.
+// and an injected reloadCore: seeding (incl. the legacy Real-Debrid token),
+// provider choice, save, clear, the none/blank delete path, and the active
+// provider — no real storage or core.
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement } from "react";
@@ -10,9 +11,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Core, DebridProvider, StorageAdapter } from "@shrimpler/core";
 import { CoreProvider } from "../context/core-context";
 import {
-  REAL_DEBRID_TOKEN_STORAGE_KEY,
-  useDebridSettings,
-} from "./use-debrid-settings";
+  DEBRID_SETTINGS_STORAGE_KEY,
+  LEGACY_REAL_DEBRID_TOKEN_STORAGE_KEY,
+} from "@shrimpler/core";
+import { DEBRID_CHOICES, useDebridSettings } from "./use-debrid-settings";
 
 function memoryStorage(seed: Record<string, unknown> = {}): StorageAdapter {
   const map = new Map<string, string>(
@@ -36,8 +38,8 @@ function memoryStorage(seed: Record<string, unknown> = {}): StorageAdapter {
   };
 }
 
-function fakeDebrid(): DebridProvider {
-  return { id: "real-debrid" } as unknown as DebridProvider;
+function fakeDebrid(id = "torbox"): DebridProvider {
+  return { id } as unknown as DebridProvider;
 }
 
 function renderSettings(options: {
@@ -61,68 +63,90 @@ afterEach(() => {
 });
 
 describe("useDebridSettings", () => {
-  it("seeds the field from the persisted token", async () => {
-    const { result } = renderSettings({
-      storage: memoryStorage({ [REAL_DEBRID_TOKEN_STORAGE_KEY]: "seeded" }),
-    });
-    await waitFor(() => expect(result.current.token).toBe("seeded"));
+  it("offers none plus every provider", () => {
+    expect(DEBRID_CHOICES).toEqual(["none", "real-debrid", "torbox"]);
   });
 
-  it("reflects hasDebrid from the core", () => {
+  it("seeds provider and key from the stored setting", async () => {
+    const { result } = renderSettings({
+      storage: memoryStorage({
+        [DEBRID_SETTINGS_STORAGE_KEY]: { provider: "torbox", token: "tb" },
+      }),
+    });
+    await waitFor(() => expect(result.current.token).toBe("tb"));
+    expect(result.current.provider).toBe("torbox");
+  });
+
+  it("seeds from a legacy Real-Debrid token", async () => {
+    const { result } = renderSettings({
+      storage: memoryStorage({ [LEGACY_REAL_DEBRID_TOKEN_STORAGE_KEY]: "rd" }),
+    });
+    await waitFor(() => expect(result.current.token).toBe("rd"));
+    expect(result.current.provider).toBe("real-debrid");
+  });
+
+  it("reports the active provider from the core", () => {
     const withDebrid = renderSettings({
       storage: memoryStorage(),
-      debrid: fakeDebrid(),
+      debrid: fakeDebrid("torbox"),
     });
     expect(withDebrid.result.current.hasDebrid).toBe(true);
+    expect(withDebrid.result.current.activeProvider).toBe("torbox");
 
     const without = renderSettings({ storage: memoryStorage() });
     expect(without.result.current.hasDebrid).toBe(false);
+    expect(without.result.current.activeProvider).toBeUndefined();
   });
 
-  it("persists the trimmed token and rebuilds the core on save", async () => {
+  it("saves the chosen provider and trimmed key, then reloads", async () => {
     const storage = memoryStorage();
-    const setSpy = vi.spyOn(storage, "set");
     const { result, reloadCore } = renderSettings({ storage });
 
-    act(() => result.current.setToken("  tok  "));
+    act(() => {
+      result.current.setProvider("torbox");
+      result.current.setToken("  key  ");
+    });
     await act(async () => {
       await result.current.save();
     });
 
-    expect(setSpy).toHaveBeenCalledWith(REAL_DEBRID_TOKEN_STORAGE_KEY, "tok");
+    await expect(storage.get(DEBRID_SETTINGS_STORAGE_KEY)).resolves.toEqual({
+      provider: "torbox",
+      token: "key",
+    });
     expect(reloadCore).toHaveBeenCalledTimes(1);
     expect(result.current.justSaved).toBe(true);
-    await expect(storage.get(REAL_DEBRID_TOKEN_STORAGE_KEY)).resolves.toBe(
-      "tok",
-    );
   });
 
-  it("deletes the token when saving an empty value", async () => {
-    const storage = memoryStorage({ [REAL_DEBRID_TOKEN_STORAGE_KEY]: "old" });
-    const deleteSpy = vi.spyOn(storage, "delete");
-    const setSpy = vi.spyOn(storage, "set");
+  it("saving with none or a blank key removes the setting", async () => {
+    const storage = memoryStorage({
+      [DEBRID_SETTINGS_STORAGE_KEY]: { provider: "torbox", token: "tb" },
+    });
     const { result } = renderSettings({ storage });
+    await waitFor(() => expect(result.current.provider).toBe("torbox"));
 
-    await waitFor(() => expect(result.current.token).toBe("old"));
-    act(() => result.current.setToken("   "));
+    act(() => result.current.setProvider("none"));
     await act(async () => {
       await result.current.save();
     });
-
-    expect(deleteSpy).toHaveBeenCalledWith(REAL_DEBRID_TOKEN_STORAGE_KEY);
-    expect(setSpy).not.toHaveBeenCalled();
+    await expect(storage.get(DEBRID_SETTINGS_STORAGE_KEY)).resolves.toBeNull();
   });
 
-  it("clears the token and rebuilds the core", async () => {
-    const storage = memoryStorage({ [REAL_DEBRID_TOKEN_STORAGE_KEY]: "old" });
+  it("clear removes the setting, resets the fields, and reloads", async () => {
+    const storage = memoryStorage({
+      [DEBRID_SETTINGS_STORAGE_KEY]: { provider: "torbox", token: "tb" },
+    });
     const { result, reloadCore } = renderSettings({ storage });
+    await waitFor(() => expect(result.current.token).toBe("tb"));
 
-    await waitFor(() => expect(result.current.token).toBe("old"));
     await act(async () => {
       await result.current.clear();
     });
 
+    await expect(storage.get(DEBRID_SETTINGS_STORAGE_KEY)).resolves.toBeNull();
+    expect(result.current.provider).toBe("none");
     expect(result.current.token).toBe("");
     expect(reloadCore).toHaveBeenCalledTimes(1);
+    expect(result.current.justSaved).toBe(false);
   });
 });

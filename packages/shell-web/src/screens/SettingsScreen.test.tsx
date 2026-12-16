@@ -13,6 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreProvider, labels } from "@shrimpler/shared-ui";
 import { TMDB_API_KEY_STORAGE_KEY } from "@shrimpler/shared-ui";
+import { DEBRID_SETTINGS_STORAGE_KEY } from "@shrimpler/core";
 import type { Core, MetadataProvider, StorageAdapter } from "@shrimpler/core";
 import {
   destroyFocusEngine,
@@ -126,5 +127,42 @@ describe("SettingsScreen", () => {
     expect(
       (screen.getByLabelText(labels.tmdbKeyLabel) as HTMLInputElement).value,
     ).toBe("");
+  });
+
+  it("saves the picked debrid service and key", async () => {
+    const storage = memoryStorage();
+    const { reloadCore } = renderSettings({ storage });
+
+    const torbox = screen.getByRole("button", {
+      name: labels.debridProviderNames.torbox,
+    });
+    fireEvent.click(torbox);
+    expect(torbox.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.change(screen.getByLabelText(labels.debridTokenLabel), {
+      target: { value: "tb-key" },
+    });
+    fireEvent.click(screen.getAllByRole("button", { name: labels.save })[1]!);
+
+    await waitFor(() => expect(reloadCore).toHaveBeenCalledTimes(1));
+    await expect(storage.get(DEBRID_SETTINGS_STORAGE_KEY)).resolves.toEqual({
+      provider: "torbox",
+      token: "tb-key",
+    });
+  });
+
+  it("names the active debrid service", () => {
+    const core = {
+      adapters: { storage: memoryStorage() },
+      providers: [],
+      debrid: { id: "torbox" },
+    } as unknown as Core;
+    render(
+      <CoreProvider core={core}>
+        <SettingsScreen onNavigate={() => {}} reloadCore={vi.fn()} />
+      </CoreProvider>,
+    );
+    expect(screen.getAllByRole("status")[1]!.textContent).toContain(
+      `${labels.debridTokenActive}: ${labels.debridProviderNames.torbox}`,
+    );
   });
 });

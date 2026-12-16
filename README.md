@@ -60,7 +60,8 @@ pnpm smoke <manifest-url> [type] [catalogId]
 
 The full in-app flow (search → detail → play) needs two user-supplied,
 never-committed credentials: a **TMDB API key** for metadata and a
-**Real-Debrid token** to resolve torrent sources to a playable link. Enter them
+**debrid service and API key** (Real-Debrid or TorBox) to resolve torrent
+sources to a playable link. Enter them
 on the Settings screen, or in dev via a git-ignored `.env` (see
 [`packages/shell-web/.env.example`](packages/shell-web/.env.example)). Both are
 optional — without them the app still runs on addon-supplied metadata and
@@ -107,8 +108,8 @@ Everything runs offline — no suite touches the network:
   is not covered by CI.
 
 Manual testing: the dev server runs the full Phase 1 flow — add a source by URL,
-search a title, open its detail, pick a source, and play (Real-Debrid resolves
-torrents to a direct link); watch progress persists to a "Continue watching"
+search a title, open its detail, pick a source, and play (your debrid service
+resolves torrents to a direct link); watch progress persists to a "Continue watching"
 row on the home screen and resumes on replay. Metadata and playback need the
 credentials noted under [Development](#development). Use `pnpm smoke` to exercise
 the engine against a manifest without the UI.
