@@ -35,8 +35,13 @@ function renderSearch(
   resolver: MetadataResolver,
   onNavigate: (route: Route) => void = () => {},
   initialQuery?: string,
+  addonSearch: (q: string) => Promise<MetaPreview[]> = () =>
+    Promise.resolve([]),
 ) {
-  const core = { metadata: resolver } as unknown as Core;
+  const core = {
+    metadata: resolver,
+    discovery: { search: addonSearch },
+  } as unknown as Core;
   return render(
     <CoreProvider core={core}>
       <SearchScreen onNavigate={onNavigate} initialQuery={initialQuery} />
@@ -162,5 +167,35 @@ describe("SearchScreen", () => {
       (screen.getByLabelText(labels.searchPlaceholder) as HTMLInputElement)
         .value,
     ).toBe("obs");
+  });
+
+  it("groups addon and TMDB results under headings", async () => {
+    renderSearch(
+      createResolver(() => Promise.resolve([OBSESSION])),
+      () => {},
+      "obs",
+      () =>
+        Promise.resolve([
+          { id: "tt9", type: "movie", name: "Obsessed", releaseInfo: "2009" },
+        ]),
+    );
+
+    await screen.findByText("Obsessed (2009)");
+    expect(screen.getByText("Obsession (2026)")).toBeDefined();
+    expect(screen.getByText(labels.searchFromSources)).toBeDefined();
+    expect(screen.getByText(labels.searchFromMetadata)).toBeDefined();
+  });
+
+  it("shows addon results without headings when TMDB has none", async () => {
+    renderSearch(
+      createResolver(() => Promise.reject(new Error("no key"))),
+      () => {},
+      "obs",
+      () => Promise.resolve([{ id: "tt9", type: "movie", name: "Obsessed" }]),
+    );
+
+    await screen.findByText("Obsessed");
+    expect(screen.queryByText(labels.searchFromSources)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

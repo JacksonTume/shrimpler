@@ -16,6 +16,7 @@
 //   #/sources              Sources/addons  #/movies/all      Movies · All
 //   #/settings             Settings        #/series/none     Series · Uncategorized
 //   #/detail/tv/iptv%3A…   Detail          #/watch  → Home (playback not restorable)
+//   #/browse/<manifest>/<type>/<catalog>[/<genre>]   One addon catalog
 
 import type { MediaType } from "@shrimpler/core";
 import { labels } from "@shrimpler/shared-ui";
@@ -79,6 +80,14 @@ export function routeToHash(route: Route): string {
     }
     case "detail":
       return `/detail/${route.type}/${encodeURIComponent(route.id)}`;
+    case "browse": {
+      const base = `/browse/${encodeURIComponent(route.manifestUrl)}/${
+        route.catalogType
+      }/${encodeURIComponent(route.catalogId)}`;
+      return route.genre === undefined
+        ? base
+        : `${base}/${encodeURIComponent(route.genre)}`;
+    }
     case "player":
       // A resolved stream can't be reconstructed from a URL — see module note.
       return "/watch";
@@ -99,7 +108,7 @@ function decodeGenre(slug: string): { genre?: string; label: string } {
 export function hashToRoute(hash: string): Route {
   const clean = hash.replace(/^#/, "").replace(/^\/+/, "").replace(/\/+$/, "");
   if (clean === "") return { screen: "home" };
-  const [head, a, b] = clean.split("/");
+  const [head, a, b, c, d] = clean.split("/");
 
   switch (head) {
     case "search":
@@ -110,6 +119,19 @@ export function hashToRoute(hash: string): Route {
       return { screen: "addons" };
     case "settings":
       return { screen: "settings" };
+    case "browse": {
+      if (!a || !b || !c) {
+        return { screen: "home" };
+      }
+      const browse: Route = {
+        screen: "browse",
+        manifestUrl: decodeURIComponent(a),
+        catalogType: b as MediaType,
+        catalogId: decodeURIComponent(c),
+      };
+      if (d !== undefined && d !== "") browse.genre = decodeURIComponent(d);
+      return browse;
+    }
     case "detail": {
       if (a === undefined || a === "" || b === undefined || b === "") {
         return { screen: "home" };

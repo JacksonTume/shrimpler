@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Home screen. Empty-by-default per §9.1: no sources, no suggestions — the user
 // supplies everything. A wordmark hero, the continue-watching rail (when there is
-// progress), and the primary navigation as tiles into search, live/movies/series
-// browse, the source manager, and settings.
+// progress), one row per catalog of the user's own addons (ADR-0019), and the
+// primary navigation as tiles into search, live/movies/series browse, the
+// source manager, and settings.
 
 import { useEffect } from "react";
-import { labels, useContinueWatching } from "@shrimpler/shared-ui";
-import type { ProgressEntry } from "@shrimpler/core";
+import {
+  labels,
+  useAddonBoard,
+  useContinueWatching,
+} from "@shrimpler/shared-ui";
+import type { AddonCatalogRow, ProgressEntry } from "@shrimpler/core";
 import { setFocus } from "../focus";
 import { Button, Card, PosterCard, Rail, Screen, Wordmark } from "../ui";
 import type { NavigationProps } from "../navigation";
@@ -53,6 +58,79 @@ function ContinueWatchingSection({ onNavigate }: NavigationProps) {
         />
       ))}
     </Rail>
+  );
+}
+
+/** Items per home row; "See all" opens the full catalog. */
+const ROW_LIMIT = 20;
+
+function BoardRow({
+  row,
+  onNavigate,
+}: NavigationProps & { row: AddonCatalogRow }) {
+  const { catalog } = row;
+  const browse = () =>
+    onNavigate({
+      screen: "browse",
+      manifestUrl: catalog.manifestUrl,
+      catalogType: catalog.type,
+      catalogId: catalog.id,
+    });
+  const title = (
+    <span
+      style={{
+        display: "flex",
+        alignItems: "baseline",
+        gap: "0.75rem",
+        flexWrap: "wrap",
+      }}
+    >
+      <span>{catalog.name}</span>
+      <span
+        style={{
+          fontSize: "var(--fs-small)",
+          fontWeight: 400,
+          color: "var(--sand-dim)",
+        }}
+      >
+        {catalog.addonName}
+      </span>
+      <Button size="sm" variant="ghost" onPress={browse}>
+        {labels.seeAll}
+      </Button>
+    </span>
+  );
+  return (
+    <Rail title={title}>
+      {row.items.slice(0, ROW_LIMIT).map((item) => (
+        <PosterCard
+          key={item.id}
+          data-item={item.id}
+          title={item.name}
+          poster={item.poster}
+          posterShape={item.posterShape === "square" ? "square" : "poster"}
+          onPress={() =>
+            onNavigate({ screen: "detail", id: item.id, type: item.type })
+          }
+        />
+      ))}
+    </Rail>
+  );
+}
+
+/** Rows from the user's addon catalogs; nothing at all when there are none. */
+function AddonBoardSection({ onNavigate }: NavigationProps) {
+  const { rows } = useAddonBoard();
+  return (
+    <>
+      {rows.map((row) => (
+        <BoardRow
+          key={`${row.catalog.manifestUrl}|${row.catalog.type}|${row.catalog.id}`}
+          row={row}
+          onNavigate={onNavigate}
+        />
+      ))}
+    </>
   );
 }
 
@@ -174,6 +252,11 @@ export function HomeScreen({ onNavigate }: NavigationProps) {
         >
           {labels.settings}
         </Button>
+      </div>
+
+      {/* After the navigation, so many rows never push Search out of reach. */}
+      <div style={{ marginTop: "2rem" }}>
+        <AddonBoardSection onNavigate={onNavigate} />
       </div>
 
       <footer style={{ marginTop: "3rem" }}>

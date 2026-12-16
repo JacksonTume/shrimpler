@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Search screen (§5): title search over core.metadata (TMDB-backed). The real
-// entry point to the detail screen — type a title, pick a result, open detail.
+// Search screen (§5): title search over the user's searchable addon catalogs
+// and core.metadata (TMDB), shown as two groups (ADR-0019). The real entry
+// point to the detail screen — type a title, pick a result, open detail.
 // Results are metadata previews only, never streams (neutrality, §5.1). Copy
 // routes through the labels module.
 
@@ -9,7 +10,14 @@ import type { FormEvent } from "react";
 import { labels, useSearch } from "@shrimpler/shared-ui";
 import type { MetaPreview } from "@shrimpler/core";
 import { setFocus, useBackHandler } from "../focus";
-import { Button, Callout, ListRow, Screen, TextField } from "../ui";
+import {
+  Button,
+  Callout,
+  ListRow,
+  Screen,
+  SectionHeading,
+  TextField,
+} from "../ui";
 import type { NavigationProps } from "../navigation";
 
 const SCREEN_FOCUS_KEY = "SEARCH";
@@ -51,7 +59,7 @@ interface SearchScreenProps extends NavigationProps {
 }
 
 export function SearchScreen({ onNavigate, initialQuery }: SearchScreenProps) {
-  const { query, results, isSearching, error, setQuery, search } =
+  const { query, results, addonResults, isSearching, error, setQuery, search } =
     useSearch(initialQuery);
   // The query the shown results belong to (the field may have been edited
   // since); Back from a result restores this one.
@@ -81,7 +89,35 @@ export function SearchScreen({ onNavigate, initialQuery }: SearchScreenProps) {
   }
 
   const showEmpty =
-    submitted && !isSearching && error === null && results.length === 0;
+    submitted &&
+    !isSearching &&
+    error === null &&
+    results.length === 0 &&
+    addonResults.length === 0;
+  // Headings only matter when both groups have something to show.
+  const grouped = results.length > 0 && addonResults.length > 0;
+
+  const renderRows = (items: readonly MetaPreview[]) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+      {items.map((item) => (
+        <ListRow
+          key={item.id}
+          data-result={item.id}
+          leading={<PosterThumb src={item.poster} />}
+          title={resultLabel(item)}
+          trailing={item.type}
+          onPress={() =>
+            onNavigate({
+              screen: "detail",
+              id: item.id,
+              type: item.type,
+              back: { screen: "search", query: searched ?? query },
+            })
+          }
+        />
+      ))}
+    </div>
+  );
 
   return (
     <Screen
@@ -122,28 +158,21 @@ export function SearchScreen({ onNavigate, initialQuery }: SearchScreenProps) {
       )}
       {showEmpty && <Callout tone="muted">{labels.searchEmpty}</Callout>}
 
+      {addonResults.length > 0 && (
+        <section style={{ marginBottom: "1.5rem" }}>
+          {grouped && (
+            <SectionHeading>{labels.searchFromSources}</SectionHeading>
+          )}
+          {renderRows(addonResults)}
+        </section>
+      )}
       {results.length > 0 && (
-        <div
-          style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}
-        >
-          {results.map((item) => (
-            <ListRow
-              key={item.id}
-              data-result={item.id}
-              leading={<PosterThumb src={item.poster} />}
-              title={resultLabel(item)}
-              trailing={item.type}
-              onPress={() =>
-                onNavigate({
-                  screen: "detail",
-                  id: item.id,
-                  type: item.type,
-                  back: { screen: "search", query: searched ?? query },
-                })
-              }
-            />
-          ))}
-        </div>
+        <section>
+          {grouped && (
+            <SectionHeading>{labels.searchFromMetadata}</SectionHeading>
+          )}
+          {renderRows(results)}
+        </section>
       )}
     </Screen>
   );

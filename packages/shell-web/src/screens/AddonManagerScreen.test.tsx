@@ -67,6 +67,7 @@ function createFakeEngine(seed: InstalledAddon[] = []): AddonEngine {
     },
     list: () => installed.map((a) => ({ ...a })),
     getCatalog: () => Promise.resolve([]),
+    getCatalogFrom: () => Promise.resolve([]),
     getCatalogGenres: () => Promise.resolve([]),
     getMeta: () => Promise.resolve(null),
     getStreams: () => Promise.resolve([]),

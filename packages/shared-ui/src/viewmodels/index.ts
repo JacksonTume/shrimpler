@@ -56,3 +56,7 @@ export type {
   DebridChoice,
   UseDebridSettingsResult,
 } from "./use-debrid-settings";
+export { useAddonBoard } from "./use-addon-board";
+export type { UseAddonBoardResult } from "./use-addon-board";
+export { useAddonCatalog } from "./use-addon-catalog";
+export type { UseAddonCatalogResult } from "./use-addon-catalog";

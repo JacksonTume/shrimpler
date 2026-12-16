@@ -30,10 +30,12 @@ this is done. Each step lands as its own PR.
        ADR supersedes ADR-0013's single-provider wording. **Still open:**
        whether the TorBox API can be called from a browser (CORS) is
        unconfirmed; step 5 checks it on a real build.
-3. [ ] **Find content without TMDB.** Home rows from installed addons'
-       catalogs, a catalog browse screen for VOD addons, and search that also
-       queries addons that support it, merged with TMDB results when a key is
-       set.
+3. [x] **Find content without TMDB** (2026-12-16,
+       [ADR-0019](adr/ADR-0019-discovery-through-addon-catalogs.md)). Home rows from installed addons'
+       catalogs (`core.discovery`, per addon, never merged across addons), a
+       catalog browse screen with genre filters and paging
+       (`#/browse/<manifest>/<type>/<catalog>`), and search that also queries
+       addons that declare `search`, shown alongside TMDB results.
 4. [ ] **Finish the player and continue watching.** Volume/mute, fullscreen,
        audio-track picker, subtitles (addon subtitles + rendering, settling
        §13.5), next episode, the seek bar's own label; remove a
@@ -70,7 +72,7 @@ first, then missing features not already listed under a phase.
   picker, no next-episode. The seek bar's `aria-label` reuses `labels.play`.
 - **Continue watching:** no way to remove an entry. A series entry opens
   detail rather than resuming the episode.
-- **Installed addons' catalogs aren't browsable.** The home screen has no
+- ✅ _Fixed 2026-12-16 (Next up, step 3)._ **Installed addons' catalogs aren't browsable.** The home screen has no
   addon catalog rows (`buildHomeFeeds` is minimal; home feeds are Phase 3) and
   search is TMDB-only, so without a TMDB key there is no way to find content.
   The catalog/categories screens are IPTV-only.

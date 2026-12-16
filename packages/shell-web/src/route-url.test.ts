@@ -89,6 +89,7 @@ describe("hashToRoute", () => {
 
   it("decodes the simple screens (with or without a leading #)", () => {
     expect(hashToRoute("#/search")).toEqual({ screen: "search" });
+    expect(hashToRoute("#/browse/x")).toEqual({ screen: "home" });
     expect(hashToRoute("#/search/a%2Fb")).toEqual({
       screen: "search",
       query: "a/b",
@@ -145,6 +146,19 @@ describe("round-trip (routeToHash → hashToRoute)", () => {
     { screen: "home" },
     { screen: "search" },
     { screen: "search", query: "50/50 & more" },
+    {
+      screen: "browse",
+      manifestUrl: "https://addon.example/sub/manifest.json",
+      catalogType: "movie",
+      catalogId: "top/rated",
+    },
+    {
+      screen: "browse",
+      manifestUrl: "https://addon.example/manifest.json",
+      catalogType: "series",
+      catalogId: "top",
+      genre: "Sci-Fi & Fantasy",
+    },
     { screen: "addons" },
     { screen: "settings" },
     {

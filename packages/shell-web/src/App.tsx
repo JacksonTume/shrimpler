@@ -10,6 +10,7 @@ import { SearchScreen } from "./screens/SearchScreen";
 import { CatalogScreen } from "./screens/CatalogScreen";
 import { CategoriesScreen } from "./screens/CategoriesScreen";
 import { PlaybackScreen } from "./screens/PlaybackScreen";
+import { AddonCatalogScreen } from "./screens/AddonCatalogScreen";
 import { Spinner, TideBar } from "./ui";
 import type { NavigateOptions, Route } from "./navigation";
 import { hashToRoute, routeToHash } from "./route-url";
@@ -205,6 +206,14 @@ export function App({ reloadCore }: AppProps) {
           title={route.title}
           genre={route.genre}
           total={route.total}
+        />
+      ) : route.screen === "browse" ? (
+        <AddonCatalogScreen
+          onNavigate={navigate}
+          manifestUrl={route.manifestUrl}
+          catalogType={route.catalogType}
+          catalogId={route.catalogId}
+          genre={route.genre}
         />
       ) : route.screen === "detail" ? (
         <DetailScreen
