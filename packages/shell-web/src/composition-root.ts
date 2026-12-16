@@ -2,20 +2,24 @@
 // Spec §7.3 — the web shell's composition root: wires concrete browser
 // adapters into the pure core. This is the only place the shell and core meet.
 
-import { createCore, RealDebridProvider, TmdbProvider } from "@shrimpler/core";
+import {
+  createCore,
+  createDebridProvider,
+  isDebridProviderId,
+  loadDebridSettings,
+  TmdbProvider,
+} from "@shrimpler/core";
 import type {
   Core,
   DebridProvider,
+  DebridSettings,
   HttpAdapter,
   HttpOpts,
   HttpResponse,
   MetadataProvider,
   StorageAdapter,
 } from "@shrimpler/core";
-import {
-  REAL_DEBRID_TOKEN_STORAGE_KEY,
-  TMDB_API_KEY_STORAGE_KEY,
-} from "@shrimpler/shared-ui";
+import { TMDB_API_KEY_STORAGE_KEY } from "@shrimpler/shared-ui";
 import { Html5VideoPlayerAdapter } from "./players/html5-video";
 import { IdbStorageAdapter } from "./adapters/idb-storage";
 import { isIptvEnabled } from "./features";
@@ -201,21 +205,31 @@ async function metadataProviders(
     : [new TmdbProvider({ http, apiKey })];
 }
 
-// Real-Debrid resolver (§6.4, ADR-0013). Like the TMDB key, the token is
-// user-supplied and never committed (§14.3): a token entered at runtime via the
-// Settings screen is persisted through the StorageAdapter and takes precedence;
-// in dev a git-ignored .env (VITE_REALDEBRID_TOKEN) is the fallback. Applying a
-// new token rebuilds the core (reloadCore). Absent token → no debrid → the
-// stream picker still lists/ranks but torrent resolve is disabled.
+/** Dev fallback from a git-ignored .env: VITE_DEBRID_PROVIDER + _TOKEN, or
+ *  the older VITE_REALDEBRID_TOKEN. Never persisted. */
+function envDebridSettings(): Partial<DebridSettings> | undefined {
+  const env = import.meta.env;
+  if (isDebridProviderId(env.VITE_DEBRID_PROVIDER)) {
+    return { provider: env.VITE_DEBRID_PROVIDER, token: env.VITE_DEBRID_TOKEN };
+  }
+  if (env.VITE_REALDEBRID_TOKEN !== undefined) {
+    return { provider: "real-debrid", token: env.VITE_REALDEBRID_TOKEN };
+  }
+  return undefined;
+}
+
+// Debrid resolver (§6.4, ADR-0018). The service and its key are user-supplied
+// and never committed (§14.3): a setting saved via the Settings screen is
+// persisted through the StorageAdapter and takes precedence; in dev a
+// git-ignored .env is the fallback. Applying a change rebuilds the core
+// (reloadCore). None → the stream picker still lists/ranks, but torrent
+// sources can't be resolved.
 async function debridProvider(
   http: HttpAdapter,
   storage: StorageAdapter,
 ): Promise<DebridProvider | undefined> {
-  const stored = await storage.get<string>(REAL_DEBRID_TOKEN_STORAGE_KEY);
-  const token = stored ?? import.meta.env.VITE_REALDEBRID_TOKEN;
-  return token === undefined || token === ""
-    ? undefined
-    : new RealDebridProvider({ http, token });
+  const settings = await loadDebridSettings(storage, envDebridSettings());
+  return createDebridProvider(settings, http);
 }
 
 // Async because the addon engine loads persisted state at startup (see

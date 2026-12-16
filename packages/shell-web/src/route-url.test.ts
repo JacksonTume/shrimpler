@@ -12,6 +12,10 @@ describe("routeToHash", () => {
   it("maps the simple screens", () => {
     expect(routeToHash({ screen: "home" })).toBe("/");
     expect(routeToHash({ screen: "search" })).toBe("/search");
+    expect(routeToHash({ screen: "search", query: " the wire " })).toBe(
+      "/search/the%20wire",
+    );
+    expect(routeToHash({ screen: "search", query: "  " })).toBe("/search");
     expect(routeToHash({ screen: "addons" })).toBe("/sources");
     expect(routeToHash({ screen: "settings" })).toBe("/settings");
   });
@@ -85,6 +89,10 @@ describe("hashToRoute", () => {
 
   it("decodes the simple screens (with or without a leading #)", () => {
     expect(hashToRoute("#/search")).toEqual({ screen: "search" });
+    expect(hashToRoute("#/search/a%2Fb")).toEqual({
+      screen: "search",
+      query: "a/b",
+    });
     expect(hashToRoute("/sources")).toEqual({ screen: "addons" });
     expect(hashToRoute("#/settings")).toEqual({ screen: "settings" });
   });
@@ -136,6 +144,7 @@ describe("round-trip (routeToHash → hashToRoute)", () => {
   const routes: Route[] = [
     { screen: "home" },
     { screen: "search" },
+    { screen: "search", query: "50/50 & more" },
     { screen: "addons" },
     { screen: "settings" },
     {

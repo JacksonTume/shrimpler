@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Settings screen. Runtime entry/persistence of the TMDB API key and Real-Debrid
-// token (§5, §14.3): user-supplied, stored locally via the StorageAdapter, and
-// applied by rebuilding the core (reloadCore, from the composition root). TMDB is
-// a metadata provider (presentation data only, §5.1) and Real-Debrid a stream
-// resolver — naming them is neutrality-safe. Copy routes through labels.
+// Settings screen. Runtime entry/persistence of the TMDB API key and the debrid
+// service + key (§5, §14.3, ADR-0018): user-supplied, stored locally via the
+// StorageAdapter, and applied by rebuilding the core (reloadCore, from the
+// composition root). TMDB is a metadata provider (presentation data only, §5.1)
+// and debrid services are stream resolvers — naming them is neutrality-safe.
+// Copy routes through labels.
 
 import { useEffect } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
+  DEBRID_CHOICES,
   labels,
   useDebridSettings,
   useTmdbSettings,
 } from "@shrimpler/shared-ui";
+import type { DebridChoice } from "@shrimpler/shared-ui";
 import { setFocus, useBackHandler } from "../focus";
 import { Button, Callout, Screen, TextField } from "../ui";
 import type { NavigationProps } from "../navigation";
@@ -37,6 +40,7 @@ function SettingKey({
   inactiveLabel,
   justSaved,
   inputFocusKey,
+  children,
 }: {
   label: string;
   hint: string;
@@ -50,6 +54,8 @@ function SettingKey({
   inactiveLabel: string;
   justSaved: boolean;
   inputFocusKey?: string;
+  /** Rendered above the field (e.g. a provider picker). */
+  children?: ReactNode;
 }) {
   function onSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -65,6 +71,7 @@ function SettingKey({
         marginBottom: "1.25rem",
       }}
     >
+      {children}
       <form onSubmit={onSubmit}>
         <TextField
           focusKey={inputFocusKey}
@@ -103,6 +110,57 @@ function SettingKey({
         {justSaved ? ` — ${labels.saved}` : ""}
       </Callout>
     </section>
+  );
+}
+
+function choiceLabel(choice: DebridChoice): string {
+  return choice === "none"
+    ? labels.debridProviderNone
+    : labels.debridProviderNames[choice];
+}
+
+/** Which debrid service to use: one focusable toggle per choice. */
+function DebridPicker({
+  value,
+  onChange,
+  disabled,
+}: {
+  value: DebridChoice;
+  onChange: (choice: DebridChoice) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={labels.debridTitle}
+      style={{ marginBottom: "1rem" }}
+    >
+      <div
+        style={{
+          fontSize: "var(--fs-small)",
+          color: "var(--sand-dim)",
+          marginBottom: "0.4rem",
+        }}
+      >
+        {labels.debridTitle}
+      </div>
+      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+        {DEBRID_CHOICES.map((choice) => (
+          <Button
+            key={choice}
+            type="button"
+            size="sm"
+            variant={choice === value ? "primary" : "ghost"}
+            aria-pressed={choice === value}
+            data-debrid-choice={choice}
+            onPress={() => onChange(choice)}
+            disabled={disabled}
+          >
+            {choiceLabel(choice)}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -165,10 +223,20 @@ export function SettingsScreen({
         onClear={() => void debrid.clear()}
         isSaving={debrid.isSaving}
         active={debrid.hasDebrid}
-        activeLabel={labels.debridTokenActive}
+        activeLabel={
+          debrid.activeProvider === undefined
+            ? labels.debridTokenActive
+            : `${labels.debridTokenActive}: ${choiceLabel(debrid.activeProvider)}`
+        }
         inactiveLabel={labels.debridTokenInactive}
         justSaved={debrid.justSaved}
-      />
+      >
+        <DebridPicker
+          value={debrid.provider}
+          onChange={debrid.setProvider}
+          disabled={debrid.isSaving}
+        />
+      </SettingKey>
     </Screen>
   );
 }

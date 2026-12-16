@@ -51,8 +51,8 @@ export type { UseContinueWatchingResult } from "./use-continue-watching";
 export { useTmdbSettings, TMDB_API_KEY_STORAGE_KEY } from "./use-tmdb-settings";
 export type { UseTmdbSettingsResult } from "./use-tmdb-settings";
 
-export {
-  useDebridSettings,
-  REAL_DEBRID_TOKEN_STORAGE_KEY,
+export { useDebridSettings, DEBRID_CHOICES } from "./use-debrid-settings";
+export type {
+  DebridChoice,
+  UseDebridSettingsResult,
 } from "./use-debrid-settings";
-export type { UseDebridSettingsResult } from "./use-debrid-settings";

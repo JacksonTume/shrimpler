@@ -134,6 +134,18 @@ export type { TtlCache, TtlCacheDeps } from "./cache";
 export type { DebridProvider } from "./debrid/index";
 export { RealDebridProvider } from "./debrid/index";
 export type { RealDebridProviderOptions } from "./debrid/index";
+export { TorBoxProvider } from "./debrid/index";
+export type { TorBoxProviderOptions } from "./debrid/index";
+export {
+  DEBRID_PROVIDER_IDS,
+  DEBRID_SETTINGS_STORAGE_KEY,
+  LEGACY_REAL_DEBRID_TOKEN_STORAGE_KEY,
+  createDebridProvider,
+  isDebridProviderId,
+  loadDebridSettings,
+  saveDebridSettings,
+} from "./debrid/index";
+export type { DebridProviderId, DebridSettings } from "./debrid/index";
 
 export { TmdbProvider } from "./providers/index";
 export type { TmdbProviderOptions } from "./providers/index";

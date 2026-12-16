@@ -34,11 +34,12 @@ function createResolver(search: MetadataResolver["search"]): MetadataResolver {
 function renderSearch(
   resolver: MetadataResolver,
   onNavigate: (route: Route) => void = () => {},
+  initialQuery?: string,
 ) {
   const core = { metadata: resolver } as unknown as Core;
   return render(
     <CoreProvider core={core}>
-      <SearchScreen onNavigate={onNavigate} />
+      <SearchScreen onNavigate={onNavigate} initialQuery={initialQuery} />
     </CoreProvider>,
   );
 }
@@ -110,6 +111,56 @@ describe("SearchScreen", () => {
       screen: "detail",
       id: "tmdb:1339713",
       type: "movie",
+      back: { screen: "search", query: "obs" },
     });
+  });
+
+  it("mirrors a submitted query into the URL without a history entry", async () => {
+    const onNavigate = vi.fn();
+    renderSearch(
+      createResolver(() => Promise.resolve([])),
+      onNavigate,
+    );
+
+    fireEvent.change(screen.getByLabelText(labels.searchPlaceholder), {
+      target: { value: "obs" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: labels.searchButton }));
+
+    expect(onNavigate).toHaveBeenCalledWith(
+      { screen: "search", query: "obs" },
+      { replace: true },
+    );
+  });
+
+  it("submits on Enter in the field", async () => {
+    const search = vi.fn(() => Promise.resolve([OBSESSION]));
+    renderSearch(createResolver(search));
+    const input = screen.getByLabelText(labels.searchPlaceholder);
+
+    fireEvent.change(input, { target: { value: "obs" } });
+    // The engine guard must leave Enter's default (implicit submit) alone.
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    });
+    input.dispatchEvent(enter);
+    expect(enter.defaultPrevented).toBe(false);
+    fireEvent.submit(input.closest("form")!);
+
+    await screen.findByText("Obsession (2026)");
+    expect(search).toHaveBeenCalledWith("obs");
+  });
+
+  it("restores a previous search from the route", async () => {
+    const search = vi.fn(() => Promise.resolve([OBSESSION]));
+    renderSearch(createResolver(search), () => {}, "obs");
+
+    await screen.findByText("Obsession (2026)");
+    expect(
+      (screen.getByLabelText(labels.searchPlaceholder) as HTMLInputElement)
+        .value,
+    ).toBe("obs");
   });
 });

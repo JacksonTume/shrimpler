@@ -1,6 +1,7 @@
 # ADR-0001 — Pure-TS core + two shells (RN-TV, web); core purity invariant
 
-- Status: Accepted
+- Status: Accepted; superseded in part by
+  [ADR-0017](ADR-0017-rn-shell-mobile-first.md) (the RN shell is mobile-first)
 - Date: 2026-07-07
 
 ## Context

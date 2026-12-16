@@ -26,11 +26,11 @@ function createResolver(search: MetadataResolver["search"]): MetadataResolver {
   };
 }
 
-function renderSearch(resolver: MetadataResolver) {
+function renderSearch(resolver: MetadataResolver, initialQuery?: string) {
   const core = { metadata: resolver } as unknown as Core;
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(CoreProvider, { core, children });
-  return renderHook(() => useSearch(), { wrapper });
+  return renderHook(() => useSearch(initialQuery), { wrapper });
 }
 
 afterEach(() => {
@@ -113,5 +113,27 @@ describe("useSearch", () => {
       await oldPending;
     });
     expect(result.current.results[0]?.name).toBe("New");
+  });
+
+  it("restores an initial query: seeds the field and runs it once", async () => {
+    const search = vi.fn(() =>
+      Promise.resolve([preview("tmdb:1", "Obsession")]),
+    );
+    const { result } = renderSearch(createResolver(search), "obs");
+
+    expect(result.current.query).toBe("obs");
+    await vi.waitFor(() => expect(result.current.results).toHaveLength(1));
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(search).toHaveBeenCalledWith("obs");
+  });
+
+  it("runs an explicit value instead of the field", async () => {
+    const search = vi.fn(() => Promise.resolve([]));
+    const { result } = renderSearch(createResolver(search));
+
+    await act(async () => {
+      await result.current.search("other");
+    });
+    expect(search).toHaveBeenCalledWith("other");
   });
 });

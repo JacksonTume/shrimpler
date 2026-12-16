@@ -1,30 +1,49 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Spec §6.4 / §14.3 — view-model for the Real-Debrid token settings. The token
-// is user-supplied and stored locally via the StorageAdapter (never committed,
-// ADR-0007). Like the TMDB key (§7.3), createCore takes the debrid provider at
-// construction, so applying a new token means rebuilding the core: the shell
-// passes in `reloadCore`, which this hook calls after persisting — keeping
-// shared-ui shell-agnostic. Plain-React-state contract (ADR-0011).
+// Spec §6.4 / §14.3, ADR-0018 — view-model for the debrid settings: which
+// service resolves torrents (or none) and the user's key for it. The setting is
+// user-supplied and stored locally via core's loadDebridSettings/
+// saveDebridSettings (never committed, ADR-0007). Like the TMDB key (§7.3),
+// createCore takes the debrid provider at construction, so applying a change
+// means rebuilding the core: the shell passes in `reloadCore`, which this hook
+// calls after persisting — keeping shared-ui shell-agnostic. Plain React state
+// (ADR-0011).
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  DEBRID_PROVIDER_IDS,
+  isDebridProviderId,
+  loadDebridSettings,
+  saveDebridSettings,
+} from "@shrimpler/core";
+import type { DebridProviderId } from "@shrimpler/core";
 import { useCore } from "../context/core-context";
 
-/** Storage key for the persisted Real-Debrid token. Shared with the composition
- *  root so it reads back the same value at core-build time. */
-export const REAL_DEBRID_TOKEN_STORAGE_KEY = "settings:realDebridToken";
+/** A picker choice: a debrid service, or none. */
+export type DebridChoice = DebridProviderId | "none";
+
+/** Picker options in display order ("none" first). */
+export const DEBRID_CHOICES: readonly DebridChoice[] = [
+  "none",
+  ...DEBRID_PROVIDER_IDS,
+];
 
 export interface UseDebridSettingsResult {
-  /** Current field value; seeded from the persisted token on mount. */
+  /** Selected service in the picker; seeded from the stored setting. */
+  provider: DebridChoice;
+  /** Current key field value; seeded from the stored setting. */
   token: string;
   /** True when a debrid provider is active in the current core. */
   hasDebrid: boolean;
+  /** The provider active in the current core, if any. */
+  activeProvider: DebridProviderId | undefined;
   isSaving: boolean;
   /** True briefly after a successful save, for a "Saved" confirmation. */
   justSaved: boolean;
+  setProvider(value: DebridChoice): void;
   setToken(value: string): void;
-  /** Persist the trimmed token (empty clears it) and rebuild the core. */
+  /** Persist the choice (none or a blank key clears it) and rebuild the core. */
   save(): Promise<void>;
-  /** Remove the persisted token, clear the field, and rebuild the core. */
+  /** Remove the stored setting, reset the fields, and rebuild the core. */
   clear(): Promise<void>;
 }
 
@@ -33,20 +52,23 @@ export function useDebridSettings(
 ): UseDebridSettingsResult {
   const core = useCore();
   const storage = core.adapters.storage;
-  const hasDebrid = core.debrid !== undefined;
+  const activeId = core.debrid?.id;
+  const activeProvider = isDebridProviderId(activeId) ? activeId : undefined;
 
-  const [token, setToken] = useState("");
+  const [provider, setProviderState] = useState<DebridChoice>("none");
+  const [token, setTokenState] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   // Guard double-submit with a ref (current within a render tick, unlike state).
   const savingRef = useRef(false);
 
-  // Seed the field from the persisted token so it reflects the stored value.
+  // Seed the fields from the stored setting (migrating a legacy RD token).
   useEffect(() => {
     let ignore = false;
-    void storage.get<string>(REAL_DEBRID_TOKEN_STORAGE_KEY).then((stored) => {
+    void loadDebridSettings(storage).then((stored) => {
       if (!ignore && stored !== null) {
-        setToken(stored);
+        setProviderState(stored.provider);
+        setTokenState(stored.token);
       }
     });
     return () => {
@@ -54,56 +76,68 @@ export function useDebridSettings(
     };
   }, [storage]);
 
-  const save = useCallback(async (): Promise<void> => {
-    if (savingRef.current) {
-      return;
-    }
-    savingRef.current = true;
-    setIsSaving(true);
-    setJustSaved(false);
-    try {
-      const trimmed = token.trim();
-      if (trimmed === "") {
-        await storage.delete(REAL_DEBRID_TOKEN_STORAGE_KEY);
-      } else {
-        await storage.set(REAL_DEBRID_TOKEN_STORAGE_KEY, trimmed);
+  const run = useCallback(
+    async (work: () => Promise<void>, confirm: boolean): Promise<void> => {
+      if (savingRef.current) {
+        return;
       }
-      await reloadCore();
-      setJustSaved(true);
-    } finally {
-      savingRef.current = false;
-      setIsSaving(false);
-    }
-  }, [token, storage, reloadCore]);
+      savingRef.current = true;
+      setIsSaving(true);
+      setJustSaved(false);
+      try {
+        await work();
+        await reloadCore();
+        if (confirm) setJustSaved(true);
+      } finally {
+        savingRef.current = false;
+        setIsSaving(false);
+      }
+    },
+    [reloadCore],
+  );
 
-  const clear = useCallback(async (): Promise<void> => {
-    if (savingRef.current) {
-      return;
-    }
-    savingRef.current = true;
-    setIsSaving(true);
+  const save = useCallback(
+    (): Promise<void> =>
+      run(
+        () =>
+          saveDebridSettings(
+            storage,
+            provider === "none" ? null : { provider, token },
+          ),
+        true,
+      ),
+    [run, storage, provider, token],
+  );
+
+  const clear = useCallback(
+    (): Promise<void> =>
+      run(async () => {
+        await saveDebridSettings(storage, null);
+        setProviderState("none");
+        setTokenState("");
+      }, false),
+    [run, storage],
+  );
+
+  const setProvider = useCallback((value: DebridChoice): void => {
+    setProviderState(value);
     setJustSaved(false);
-    try {
-      await storage.delete(REAL_DEBRID_TOKEN_STORAGE_KEY);
-      setToken("");
-      await reloadCore();
-    } finally {
-      savingRef.current = false;
-      setIsSaving(false);
-    }
-  }, [storage, reloadCore]);
+  }, []);
 
-  const updateToken = useCallback((value: string): void => {
-    setToken(value);
+  const setToken = useCallback((value: string): void => {
+    setTokenState(value);
     setJustSaved(false);
   }, []);
 
   return {
+    provider,
     token,
-    hasDebrid,
+    hasDebrid: core.debrid !== undefined,
+    activeProvider,
     isSaving,
     justSaved,
-    setToken: updateToken,
+    setProvider,
+    setToken,
     save,
     clear,
   };
