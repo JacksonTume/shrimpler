@@ -5,7 +5,7 @@
 // stream picker: a single Play button for movies and live channels, and per-row
 // for series episodes. Copy routes through the labels module (§9.2 / ADR-0007).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { labels, useDetail } from "@shrimpler/shared-ui";
 import type {
   ContentId,
@@ -27,6 +27,13 @@ interface DetailScreenProps extends NavigationProps {
   type: MediaType;
   /** Where Back goes (e.g. the search results this was opened from). */
   back?: Route;
+  /** Open the source picker for this id once the detail has loaded. */
+  autoPlay?: ContentId;
+}
+
+/** Episode tag for the player title: "S1E2". */
+function episodeTag(ref: EpisodeRef): string {
+  return `S${ref.season}E${ref.episode}`;
 }
 
 function seasonsOf(episodes: readonly EpisodeRef[]): number[] {
@@ -115,6 +122,7 @@ export function DetailScreen({
   id,
   type,
   back,
+  autoPlay,
 }: DetailScreenProps) {
   const { detail, episodes, isLoading, error, hasProvider } = useDetail(
     id,
@@ -133,18 +141,40 @@ export function DetailScreen({
   const closePicker = useCallback(() => setPicker(null), []);
   const handlePlay = useCallback(
     (source: PlayableSource, contentId: ContentId, contentType: MediaType) => {
+      // For an episode: name it in the title, and offer the next one (in
+      // season/episode order) at the end of playback.
+      const index = episodes.findIndex((ep) => ep.id === contentId);
+      const current = index >= 0 ? episodes[index] : undefined;
+      const following = index >= 0 ? episodes[index + 1] : undefined;
       onNavigate({
         screen: "player",
         source,
         contentId,
         type: contentType,
-        title: detail?.name,
+        title:
+          current !== undefined && detail?.name !== undefined
+            ? `${detail.name} · ${episodeTag(current)}`
+            : detail?.name,
         poster: detail?.poster,
         back: { screen: "detail", id, type, back },
+        next:
+          following !== undefined
+            ? { screen: "detail", id, type, back, autoPlay: following.id }
+            : undefined,
       });
     },
-    [onNavigate, id, type, back, detail?.name, detail?.poster],
+    [onNavigate, id, type, back, detail?.name, detail?.poster, episodes],
   );
+
+  // Continue-watching resume / "Next episode": open the picker once, as soon
+  // as the detail (and, for a series, its episodes) has loaded.
+  const autoPlayedRef = useRef(false);
+  useEffect(() => {
+    if (autoPlay === undefined || autoPlayedRef.current || isLoading) return;
+    if (detail === null) return;
+    autoPlayedRef.current = true;
+    openPicker(autoPlay, type);
+  }, [autoPlay, isLoading, detail, type, openPicker]);
 
   const isDirectlyPlayable = type !== "series";
 

@@ -365,3 +365,73 @@ describe("Html5VideoPlayerAdapter", () => {
     });
   });
 });
+
+describe("Html5VideoPlayerAdapter addon subtitles", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("lists addon subtitles without fetching, then fetches and converts on select", async () => {
+    const createObjectURL = vi.fn(() => "blob:sub");
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL }));
+    const fetchText = vi.fn(() =>
+      Promise.resolve("1\n00:00:01,000 --> 00:00:02,000\nHi\n"),
+    );
+    const adapter = new Html5VideoPlayerAdapter({ fetchText });
+    const onTracks = vi.fn();
+    adapter.on("tracks", onTracks);
+
+    adapter.addExternalSubtitles([
+      { id: "en-1", label: "English", lang: "en", url: "https://subs/1.srt" },
+    ]);
+    expect(adapter.getState().subtitleTracks).toEqual([
+      { id: "en-1", label: "English", lang: "en" },
+    ]);
+    expect(fetchText).not.toHaveBeenCalled();
+
+    adapter.selectSubtitle("en-1");
+    expect(adapter.getState().activeSubtitleTrackId).toBe("en-1");
+    await vi.waitFor(() => expect(createObjectURL).toHaveBeenCalled());
+    expect(fetchText).toHaveBeenCalledWith("https://subs/1.srt");
+    const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
+    expect(await blob.text()).toContain("00:00:01.000 --> 00:00:02.000");
+    const track = adapter.element.querySelector("track");
+    expect(track?.getAttribute("srclang")).toBe("en");
+
+    // Selecting again doesn't refetch; adding the same id again is a no-op.
+    adapter.selectSubtitle(null);
+    adapter.selectSubtitle("en-1");
+    adapter.addExternalSubtitles([
+      { id: "en-1", label: "English", url: "https://subs/1.srt" },
+    ]);
+    await Promise.resolve();
+    expect(fetchText).toHaveBeenCalledTimes(1);
+    adapter.destroy();
+  });
+
+  it("reports a failed subtitle fetch as non-fatal and allows a retry", async () => {
+    const fetchText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("CORS"))
+      .mockResolvedValueOnce("WEBVTT\n");
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x") }),
+    );
+    const adapter = new Html5VideoPlayerAdapter({ fetchText });
+    const onError = vi.fn();
+    adapter.on("error", onError);
+    adapter.addExternalSubtitles([{ id: "x", label: "X", url: "u" }]);
+
+    adapter.selectSubtitle("x");
+    await vi.waitFor(() =>
+      expect(onError).toHaveBeenCalledWith({
+        error: expect.objectContaining({
+          code: "SUBTITLE_LOAD",
+          fatal: false,
+        }) as unknown,
+      }),
+    );
+    adapter.selectSubtitle("x");
+    await vi.waitFor(() => expect(fetchText).toHaveBeenCalledTimes(2));
+    adapter.destroy();
+  });
+});

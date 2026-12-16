@@ -58,7 +58,11 @@ export { useTmdbSettings, TMDB_API_KEY_STORAGE_KEY } from "./viewmodels/index";
 export type { UseTmdbSettingsResult } from "./viewmodels/index";
 
 export { useDebridSettings, DEBRID_CHOICES } from "./viewmodels/index";
-export { useAddonBoard, useAddonCatalog } from "./viewmodels/index";
+export {
+  useAddonBoard,
+  useAddonCatalog,
+  useSubtitles,
+} from "./viewmodels/index";
 export type {
   UseAddonBoardResult,
   UseAddonCatalogResult,

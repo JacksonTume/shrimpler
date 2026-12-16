@@ -157,3 +157,6 @@ export type {
   AddonCatalogRow,
   DiscoveryService,
 } from "./discovery/index";
+
+// Subtitle conversion for web-native text tracks (§13.5, ADR-0020).
+export { isWebVtt, srtToVtt } from "./subtitles/index";

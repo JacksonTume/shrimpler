@@ -72,13 +72,60 @@ describe("HomeScreen continue-watching", () => {
     const onNavigate = vi.fn();
     renderHome([entry({ id: "tt1", name: "A Film" })], onNavigate);
 
-    const card = await screen.findByRole("button", { name: /A Film/ });
+    const card = await screen.findByRole("button", { name: /^A Film/ });
     fireEvent.click(card);
     expect(onNavigate).toHaveBeenCalledWith({
       screen: "detail",
       id: "tt1",
       type: "movie",
+      autoPlay: "tt1",
     });
+  });
+
+  it("resumes a series at its episode", async () => {
+    const onNavigate = vi.fn();
+    renderHome(
+      [
+        entry({
+          id: "tt2",
+          playableId: "tt2:1:3",
+          type: "series",
+          name: "A Show",
+          season: 1,
+          episode: 3,
+        }),
+      ],
+      onNavigate,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: /^A Show/ }));
+    expect(onNavigate).toHaveBeenCalledWith({
+      screen: "detail",
+      id: "tt2",
+      type: "series",
+      autoPlay: "tt2:1:3",
+    });
+  });
+
+  it("removes an entry", async () => {
+    const library = fakeLibrary([entry({ id: "tt1", name: "A Film" })]);
+    render(
+      <CoreProvider
+        core={
+          {
+            library,
+            discovery: { loadBoard: () => Promise.resolve([]) },
+          } as unknown as Core
+        }
+      >
+        <HomeScreen onNavigate={() => {}} />
+      </CoreProvider>,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `${labels.removeFromContinue}: A Film`,
+      }),
+    );
+    await waitFor(() => expect(library.remove).toHaveBeenCalledWith("tt1"));
   });
 
   it("omits the row when there is no progress", async () => {

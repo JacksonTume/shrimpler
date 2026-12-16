@@ -39,23 +39,44 @@ function episodeTag(entry: ProgressEntry): string {
 }
 
 function ContinueWatchingSection({ onNavigate }: NavigationProps) {
-  const { entries, isLoading } = useContinueWatching();
+  const { entries, isLoading, remove } = useContinueWatching();
   if (isLoading || entries.length === 0) {
     return null;
   }
   return (
     <Rail title={labels.continueWatching}>
       {entries.map((entry) => (
-        <PosterCard
+        // The Remove button sits under the card, not inside it (no nested
+        // buttons), and is its own focus stop.
+        <div
           key={entry.id}
-          title={`${entry.name ?? entry.id}${episodeTag(entry)}`}
-          poster={entry.poster}
-          progress={progressFraction(entry)}
-          width={168}
-          onPress={() =>
-            onNavigate({ screen: "detail", id: entry.id, type: entry.type })
-          }
-        />
+          style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}
+        >
+          <PosterCard
+            title={`${entry.name ?? entry.id}${episodeTag(entry)}`}
+            poster={entry.poster}
+            progress={progressFraction(entry)}
+            width={168}
+            // Resume: open detail with the picker for the exact movie/episode.
+            onPress={() =>
+              onNavigate({
+                screen: "detail",
+                id: entry.id,
+                type: entry.type,
+                autoPlay: entry.playableId,
+              })
+            }
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            data-remove={entry.id}
+            aria-label={`${labels.removeFromContinue}: ${entry.name ?? entry.id}`}
+            onPress={() => void remove(entry.id)}
+          >
+            {labels.removeFromContinue}
+          </Button>
+        </div>
       ))}
     </Rail>
   );
