@@ -134,7 +134,8 @@ export const labels = {
   streamsLoading: "Finding sources…",
   streamsEmpty: "No sources found.",
   streamResolveError: "Could not play that source. Please try again.",
-  streamNoDebridHint: "Add a debrid token in Settings to play this source.",
+  streamNoDebridHint:
+    "Choose a debrid service in Settings to play this source.",
   play: "Play",
   pause: "Pause",
   playbackLoading: "Loading…",
@@ -143,6 +144,21 @@ export const labels = {
   // seek/resume; a transient stall shows "Reconnecting…" while hls.js recovers.
   live: "Live",
   reconnecting: "Reconnecting…",
+  // Player controls (§7.1). Track names are passthrough from the file or the
+  // subtitle source; "Off" and the control names are ours.
+  seek: "Seek",
+  mute: "Mute",
+  unmute: "Unmute",
+  volume: "Volume",
+  fullscreen: "Full screen",
+  exitFullscreen: "Exit full screen",
+  subtitles: "Subtitles",
+  subtitlesOff: "Off",
+  subtitleLoadError: "Could not load those subtitles.",
+  audioTrack: "Audio",
+  nextEpisode: "Next episode",
+  closeMenu: "Close",
+  resumeEpisode: "Resume",
   // EPG now/next (§8.2, ADR-0015): current + next programme on a live channel
   // card. Guide data is user-source-supplied (XMLTV); a channel with no matched
   // programme simply shows nothing. Copy stays neutral and generic.

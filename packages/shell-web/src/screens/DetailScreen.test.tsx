@@ -49,10 +49,16 @@ function renderDetail(options: {
   providers?: readonly MetadataProvider[];
   onNavigate?: (route: Route) => void;
   back?: Route;
+  autoPlay?: string;
+  getRankedStreams?: (id: string) => Promise<unknown[]>;
 }) {
   const core = {
     metadata: options.resolver,
     providers: options.providers ?? [],
+    streams: {
+      getRankedStreams: options.getRankedStreams ?? (() => Promise.resolve([])),
+      resolveStream: () => Promise.resolve(null),
+    },
   } as unknown as Core;
   return render(
     <CoreProvider core={core}>
@@ -61,6 +67,7 @@ function renderDetail(options: {
         id={options.id ?? "tt1"}
         type={options.type ?? "movie"}
         back={options.back}
+        autoPlay={options.autoPlay}
       />
     </CoreProvider>,
   );
@@ -93,6 +100,27 @@ describe("DetailScreen", () => {
     renderDetail({ resolver: createResolver(), onNavigate: toHome });
     handleBack();
     expect(toHome).toHaveBeenLastCalledWith({ screen: "home" });
+  });
+
+  it("opens the source picker for autoPlay once the detail loads", async () => {
+    const getRankedStreams = vi.fn(() => Promise.resolve([]));
+    renderDetail({
+      resolver: createResolver({
+        resolveDetail: vi.fn(() =>
+          Promise.resolve<MetaDetail>({
+            id: "tt1",
+            type: "movie",
+            name: "A Film",
+          }),
+        ),
+      }),
+      autoPlay: "tt1",
+      getRankedStreams,
+    });
+    await screen.findByText(labels.streamsTitle);
+    await waitFor(() =>
+      expect(getRankedStreams).toHaveBeenCalledWith("tt1", "movie"),
+    );
   });
 
   it("renders a movie's metadata", async () => {

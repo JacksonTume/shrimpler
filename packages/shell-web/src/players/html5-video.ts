@@ -12,7 +12,13 @@
 //   MPEG-TS/FLV via mpegts.js — both behind the StreamEngine seam (stream-engine
 //   .ts), MSE-based, dynamically imported, chosen per-source by `engineFor`.
 //   Recoverable stalls surface to core as 'reconnecting'.
+// - Subtitles (§13.5, ADR-0020): addon subtitle files are listed up front but
+//   fetched only when picked, converted SRT→WebVTT (core's srtToVtt), and
+//   attached as native <track> elements from a blob URL.
+// - Audio tracks use the browser's AudioTrackList where it exists (Safari;
+//   Chromium behind a flag); elsewhere the list is empty and the picker hides.
 
+import { srtToVtt } from "@shrimpler/core";
 import type {
   PlayableSource,
   PlayerAdapter,
@@ -22,6 +28,39 @@ import type {
   PlayerState,
   TrackInfo,
 } from "@shrimpler/core";
+
+/** An addon subtitle file the user can pick; fetched on first selection. */
+export interface ExternalSubtitle {
+  id: string;
+  label: string;
+  lang?: string;
+  url: string;
+}
+
+interface ExternalEntry {
+  info: ExternalSubtitle;
+  /** The TextTrack once its <track> is attached; undefined until picked. */
+  track?: TextTrack;
+  loading?: Promise<TextTrack | undefined>;
+}
+
+/** Minimal AudioTrackList shape (not in every DOM lib / browser). */
+interface AudioTrackLike {
+  id: string;
+  label: string;
+  language: string;
+  enabled: boolean;
+}
+interface AudioTrackListLike {
+  length: number;
+  [index: number]: AudioTrackLike;
+}
+
+function audioTrackList(video: HTMLVideoElement): AudioTrackListLike | null {
+  const list = (video as unknown as { audioTracks?: AudioTrackListLike })
+    .audioTracks;
+  return list !== undefined && list !== null ? list : null;
+}
 import type { StreamEngine, StreamEngineFactory } from "./stream-engine";
 import { createHlsEngine, hlsSupported } from "./hls-engine";
 import { createMpegtsEngine, mpegtsSupported } from "./mpegts-engine";
@@ -89,6 +128,11 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
   private readonly isHlsSupported: () => boolean;
   private readonly mpegtsFactory: StreamEngineFactory;
   private readonly isMpegtsSupported: () => boolean;
+  /** Addon subtitle files, by id, in the order they were added. */
+  private readonly external = new Map<string, ExternalEntry>();
+  /** Blob URLs we created for converted subtitles (revoked on teardown). */
+  private readonly blobUrls: string[] = [];
+  private readonly fetchText: (url: string) => Promise<string>;
 
   constructor(deps?: {
     /** Injectable for tests (jsdom can't run MSE); default to the real engines. */
@@ -96,7 +140,16 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
     hlsSupported?: () => boolean;
     mpegtsFactory?: StreamEngineFactory;
     mpegtsSupported?: () => boolean;
+    /** Injectable for tests; defaults to fetch(url).text(). */
+    fetchText?: (url: string) => Promise<string>;
   }) {
+    this.fetchText =
+      deps?.fetchText ??
+      (async (url) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.text();
+      });
     this.hlsFactory = deps?.hlsFactory ?? createHlsEngine;
     this.isHlsSupported = deps?.hlsSupported ?? hlsSupported;
     this.mpegtsFactory = deps?.mpegtsFactory ?? createMpegtsEngine;
@@ -180,28 +233,109 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
     });
   }
 
-  private syncTracks(): void {
-    const subtitleTracks: TrackInfo[] = [];
+  /** Native text tracks, excluding the ones we attached for addon files. */
+  private nativeTextTracks(): Array<{ id: string; track: TextTrack }> {
+    const ours = new Set(
+      [...this.external.values()].map((entry) => entry.track),
+    );
+    const out: Array<{ id: string; track: TextTrack }> = [];
     const tracks = this.video.textTracks;
     for (let i = 0; i < tracks.length; i += 1) {
       const track = tracks[i]!;
+      if (ours.has(track)) continue;
       if (track.kind === "subtitles" || track.kind === "captions") {
-        subtitleTracks.push({
-          id: track.id !== "" ? track.id : String(i),
+        out.push({ id: track.id !== "" ? track.id : String(i), track });
+      }
+    }
+    return out;
+  }
+
+  private syncTracks(): void {
+    const subtitleTracks: TrackInfo[] = this.nativeTextTracks().map(
+      ({ id, track }, i) => ({
+        id,
+        label:
+          track.label !== ""
+            ? track.label
+            : track.language !== ""
+              ? track.language
+              : `Subtitle ${i + 1}`,
+        lang: track.language !== "" ? track.language : undefined,
+      }),
+    );
+    for (const { info } of this.external.values()) {
+      subtitleTracks.push({ id: info.id, label: info.label, lang: info.lang });
+    }
+
+    const audioTracks: TrackInfo[] = [];
+    let activeAudioTrackId: string | undefined;
+    const audio = audioTrackList(this.video);
+    if (audio !== null) {
+      for (let i = 0; i < audio.length; i += 1) {
+        const track = audio[i]!;
+        const id = track.id !== "" ? track.id : String(i);
+        audioTracks.push({
+          id,
           label:
             track.label !== ""
               ? track.label
               : track.language !== ""
                 ? track.language
-                : `Subtitle ${i + 1}`,
+                : `Audio ${i + 1}`,
           lang: track.language !== "" ? track.language : undefined,
         });
+        if (track.enabled) activeAudioTrackId = id;
       }
     }
-    // Audio-track enumeration/selection needs the non-standard AudioTrackList;
-    // v1 leaves it empty (single-track progressive files are the norm) — a
-    // no-op selectAudioTrack is contract-legal.
-    this.emit("tracks", { subtitleTracks, audioTracks: [] });
+    this.emit("tracks", { subtitleTracks, audioTracks, activeAudioTrackId });
+  }
+
+  /**
+   * Offer addon subtitle files (e.g. from the subtitles resource). Listed at
+   * once; each is fetched and converted only when selected. Ids already known
+   * are ignored, so calling again with a longer list is safe.
+   */
+  addExternalSubtitles(subtitles: readonly ExternalSubtitle[]): void {
+    let added = false;
+    for (const info of subtitles) {
+      if (!this.external.has(info.id)) {
+        this.external.set(info.id, { info });
+        added = true;
+      }
+    }
+    if (added) this.syncTracks();
+  }
+
+  /** Fetch, convert and attach an addon subtitle file; undefined on failure. */
+  private attachExternal(entry: ExternalEntry): Promise<TextTrack | undefined> {
+    if (entry.track !== undefined) return Promise.resolve(entry.track);
+    entry.loading ??= (async () => {
+      try {
+        const vtt = srtToVtt(await this.fetchText(entry.info.url));
+        const url = URL.createObjectURL(new Blob([vtt], { type: "text/vtt" }));
+        this.blobUrls.push(url);
+        const el = document.createElement("track");
+        el.kind = "subtitles";
+        el.label = entry.info.label;
+        if (entry.info.lang !== undefined) el.srclang = entry.info.lang;
+        el.src = url;
+        this.video.appendChild(el);
+        entry.track = el.track;
+        return el.track;
+      } catch (error) {
+        entry.loading = undefined; // allow a retry
+        this.emit("error", {
+          error: {
+            code: "SUBTITLE_LOAD",
+            message:
+              error instanceof Error ? error.message : "Subtitle load failed",
+            fatal: false,
+          },
+        });
+        return undefined;
+      }
+    })();
+    return entry.loading;
   }
 
   private emit(event: PlayerEventName, payload: PlayerEventPayload = {}): void {
@@ -268,6 +402,16 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
 
       this.hasSource = true;
       this.emit("statuschange", { status: "loading" });
+      if (source.subtitles !== undefined && source.subtitles.length > 0) {
+        this.addExternalSubtitles(
+          source.subtitles.map((sub) => ({
+            id: `sub:${sub.id}`,
+            label: sub.lang,
+            lang: sub.lang,
+            url: sub.url,
+          })),
+        );
+      }
 
       const engineKind = this.engineFor(source);
       if (import.meta.env.DEV) {
@@ -363,17 +507,42 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
   }
 
   selectSubtitle(trackId: string | null): void {
-    const tracks = this.video.textTracks;
-    for (let i = 0; i < tracks.length; i += 1) {
-      const track = tracks[i]!;
-      const id = track.id !== "" ? track.id : String(i);
-      track.mode = trackId !== null && id === trackId ? "showing" : "disabled";
+    // Hide everything first; at most one track shows.
+    for (const { track } of this.nativeTextTracks()) {
+      track.mode = "disabled";
+    }
+    for (const entry of this.external.values()) {
+      if (entry.track !== undefined) entry.track.mode = "disabled";
     }
     this.emit("tracks", { activeSubtitleTrackId: trackId });
+    if (trackId === null) return;
+
+    const entry = this.external.get(trackId);
+    if (entry !== undefined) {
+      void this.attachExternal(entry).then((track) => {
+        // Only show it if it's still the selected one.
+        if (
+          track !== undefined &&
+          this.state.activeSubtitleTrackId === trackId
+        ) {
+          track.mode = "showing";
+        }
+      });
+      return;
+    }
+    const native = this.nativeTextTracks().find((t) => t.id === trackId);
+    if (native !== undefined) native.track.mode = "showing";
   }
 
-  selectAudioTrack(_trackId: string): void {
-    // No-op in v1 (see syncTracks) — contract-legal.
+  selectAudioTrack(trackId: string): void {
+    const audio = audioTrackList(this.video);
+    if (audio === null) return; // not supported here: contract-legal no-op
+    for (let i = 0; i < audio.length; i += 1) {
+      const track = audio[i]!;
+      const id = track.id !== "" ? track.id : String(i);
+      track.enabled = id === trackId;
+    }
+    this.emit("tracks", { activeAudioTrackId: trackId });
   }
 
   setPlaybackRate(rate: number): void {
@@ -412,6 +581,9 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
     }
     this.domHandlers.length = 0;
     this.listeners.clear();
+    for (const url of this.blobUrls) URL.revokeObjectURL(url);
+    this.blobUrls.length = 0;
+    this.external.clear();
     this.video.pause();
     this.video.removeAttribute("src");
     this.video.load();

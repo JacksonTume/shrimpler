@@ -37,8 +37,16 @@ export type Route =
       total?: number;
     }
   // `back` is where the detail screen's Back goes (default Home), e.g. the
-  // search results it was opened from. Not kept in the URL.
-  | { screen: "detail"; id: ContentId; type: MediaType; back?: Route }
+  // search results it was opened from. `autoPlay` opens the source picker for
+  // that id (the movie, or an episode) once — used by continue-watching resume
+  // and "Next episode". Neither is kept in the URL.
+  | {
+      screen: "detail";
+      id: ContentId;
+      type: MediaType;
+      back?: Route;
+      autoPlay?: ContentId;
+    }
   // One addon's catalog (ADR-0019), addressed by the addon's manifest URL so
   // same-named catalogs from different addons stay apart. `genre` filters.
   | {
@@ -59,6 +67,8 @@ export type Route =
       title?: string;
       poster?: string;
       back: Route;
+      /** Where "Next episode" goes (a detail route with autoPlay), if any. */
+      next?: Route;
     };
 
 export type ScreenName = Route["screen"];

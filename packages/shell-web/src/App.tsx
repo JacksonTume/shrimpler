@@ -221,6 +221,7 @@ export function App({ reloadCore }: AppProps) {
           id={route.id}
           type={route.type}
           back={route.back}
+          autoPlay={route.autoPlay}
         />
       ) : route.screen === "player" ? (
         <PlaybackScreen
@@ -231,6 +232,7 @@ export function App({ reloadCore }: AppProps) {
           title={route.title}
           poster={route.poster}
           back={route.back}
+          next={route.next}
         />
       ) : (
         <HomeScreen onNavigate={navigate} />

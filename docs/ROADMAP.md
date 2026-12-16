@@ -36,10 +36,13 @@ this is done. Each step lands as its own PR.
        catalog browse screen with genre filters and paging
        (`#/browse/<manifest>/<type>/<catalog>`), and search that also queries
        addons that declare `search`, shown alongside TMDB results.
-4. [ ] **Finish the player and continue watching.** Volume/mute, fullscreen,
-       audio-track picker, subtitles (addon subtitles + rendering, settling
-       §13.5), next episode, the seek bar's own label; remove a
-       continue-watching entry, and resume a series at its episode.
+4. [x] **Finish the player and continue watching** (2026-12-16,
+       [ADR-0020](adr/ADR-0020-web-subtitles-and-player-controls.md)).
+       Volume/mute (remembered), full screen, addon + embedded subtitles
+       (fetched on pick, SRT→WebVTT, settling §13.5), audio tracks where the
+       browser exposes them, "Next episode", Space/K/M/F shortcuts, the seek
+       bar's own label; continue-watching entries can be removed, and resume
+       opens the picker for the exact movie or episode.
 5. [ ] **Verify end to end** in a real browser with real credentials in a
        git-ignored `.env`: search or browse → detail → source → debrid → play →
        resume. Fix what turns up.
@@ -67,10 +70,10 @@ first, then missing features not already listed under a phase.
   Left/Right inside a text field may move focus instead of the caret.
 - ✅ _Fixed 2026-12-16 (Next up, step 1)._ **Bug: Back from detail always goes Home** (`goHome` in `DetailScreen.tsx`),
   dropping the search results the user came from.
-- **Player controls are minimal:** no volume/mute (so no way to unmute after
+- ✅ _Fixed 2026-12-16 (Next up, step 4)._ **Player controls are minimal:** no volume/mute (so no way to unmute after
   the muted-autoplay fallback), no fullscreen, no subtitle or audio-track
   picker, no next-episode. The seek bar's `aria-label` reuses `labels.play`.
-- **Continue watching:** no way to remove an entry. A series entry opens
+- ✅ _Fixed 2026-12-16 (Next up, step 4)._ **Continue watching:** no way to remove an entry. A series entry opens
   detail rather than resuming the episode.
 - ✅ _Fixed 2026-12-16 (Next up, step 3)._ **Installed addons' catalogs aren't browsable.** The home screen has no
   addon catalog rows (`buildHomeFeeds` is minimal; home feeds are Phase 3) and
@@ -277,7 +280,8 @@ increment record.
 ## Phase 3 — Breadth & polish
 
 - [ ] Tizen + webOS packaging and store certification
-- [ ] Subtitles: OpenSubtitles addon + rendering strategy (spec §13.5)
+- [ ] Subtitles: rendering on web landed with ADR-0020 (any subtitles addon
+      the user installs); still open for native players (Tizen/webOS/RN)
 - [ ] Trakt provider + home-screen feeds
 - [ ] Optional torrent engine behind the resolver seam (ADR-0005)
 - [ ] Store-listing neutrality audit — review `shared-ui/src/labels` before
@@ -291,7 +295,7 @@ increment record.
 | 13.2 | First shell                              | ✅ Web (Vite + React); RN shell in Phase 2, built as Expo mobile (TV moved to Phase 3)            |
 | 13.3 | Debrid provider for MVP                  | ✅ Real-Debrid (ADR-0013); debrid seam stays generic for AllDebrid/Premiumize later               |
 | 13.4 | View-model/state contract                | ✅ plain React state; `CoreProvider`/`useCore` + hooks in shared-ui, no external store (ADR-0011) |
-| 13.5 | Subtitle rendering on web-native players | ⏳ open (Phase 3)                                                                                 |
+| 13.5 | Subtitle rendering on web-native players | ✅ native WebVTT `<track>`, SRT converted in core (ADR-0020)                                      |
 | 13.6 | Telemetry/debug mode                     | ⏳ open — engine `onError` hook exists as the seed                                                |
 
 ## Dependency holds
