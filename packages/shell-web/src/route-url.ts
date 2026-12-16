@@ -12,6 +12,7 @@
 //
 //   #/                     Home            #/live            Live TV categories
 //   #/search               Search          #/live/News       Live TV · News
+//   #/search/<query>       Search, re-run
 //   #/sources              Sources/addons  #/movies/all      Movies · All
 //   #/settings             Settings        #/series/none     Series · Uncategorized
 //   #/detail/tv/iptv%3A…   Detail          #/watch  → Home (playback not restorable)
@@ -54,7 +55,9 @@ export function routeToHash(route: Route): string {
     case "home":
       return "/";
     case "search":
-      return "/search";
+      return route.query !== undefined && route.query.trim() !== ""
+        ? `/search/${encodeURIComponent(route.query.trim())}`
+        : "/search";
     case "addons":
       return "/sources";
     case "settings":
@@ -100,7 +103,9 @@ export function hashToRoute(hash: string): Route {
 
   switch (head) {
     case "search":
-      return { screen: "search" };
+      return a !== undefined && a !== ""
+        ? { screen: "search", query: decodeURIComponent(a) }
+        : { screen: "search" };
     case "sources":
       return { screen: "addons" };
     case "settings":

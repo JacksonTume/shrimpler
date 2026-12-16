@@ -22,9 +22,11 @@ import type {
 } from "@shrimpler/core";
 import {
   destroyFocusEngine,
+  handleBack,
   initBackHandling,
   initFocusEngine,
 } from "../focus";
+import type { Route } from "../navigation";
 import { DetailScreen } from "./DetailScreen";
 
 function createResolver(
@@ -45,6 +47,8 @@ function renderDetail(options: {
   id?: string;
   type?: MediaType;
   providers?: readonly MetadataProvider[];
+  onNavigate?: (route: Route) => void;
+  back?: Route;
 }) {
   const core = {
     metadata: options.resolver,
@@ -53,9 +57,10 @@ function renderDetail(options: {
   return render(
     <CoreProvider core={core}>
       <DetailScreen
-        onNavigate={() => {}}
+        onNavigate={options.onNavigate ?? (() => {})}
         id={options.id ?? "tt1"}
         type={options.type ?? "movie"}
+        back={options.back}
       />
     </CoreProvider>,
   );
@@ -74,6 +79,20 @@ describe("DetailScreen", () => {
     disposeBack();
     destroyFocusEngine();
     vi.restoreAllMocks();
+  });
+
+  it("goes Back to the route it came from, else Home", () => {
+    const onNavigate = vi.fn();
+    const back: Route = { screen: "search", query: "obs" };
+    renderDetail({ resolver: createResolver(), onNavigate, back });
+    handleBack();
+    expect(onNavigate).toHaveBeenLastCalledWith(back);
+
+    cleanup();
+    const toHome = vi.fn();
+    renderDetail({ resolver: createResolver(), onNavigate: toHome });
+    handleBack();
+    expect(toHome).toHaveBeenLastCalledWith({ screen: "home" });
   });
 
   it("renders a movie's metadata", async () => {

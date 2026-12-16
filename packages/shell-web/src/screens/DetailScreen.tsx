@@ -17,7 +17,7 @@ import type {
 import { setFocus, useBackHandler } from "../focus";
 import { StreamPickerOverlay } from "../components/StreamPickerOverlay";
 import { Button, Callout, ListRow, Screen } from "../ui";
-import type { NavigationProps } from "../navigation";
+import type { NavigationProps, Route } from "../navigation";
 
 const SCREEN_FOCUS_KEY = "DETAIL";
 const BACK_FOCUS_KEY = "DETAIL_BACK";
@@ -25,6 +25,8 @@ const BACK_FOCUS_KEY = "DETAIL_BACK";
 interface DetailScreenProps extends NavigationProps {
   id: ContentId;
   type: MediaType;
+  /** Where Back goes (e.g. the search results this was opened from). */
+  back?: Route;
 }
 
 function seasonsOf(episodes: readonly EpisodeRef[]): number[] {
@@ -108,7 +110,12 @@ function EpisodesSection({
   );
 }
 
-export function DetailScreen({ onNavigate, id, type }: DetailScreenProps) {
+export function DetailScreen({
+  onNavigate,
+  id,
+  type,
+  back,
+}: DetailScreenProps) {
   const { detail, episodes, isLoading, error, hasProvider } = useDetail(
     id,
     type,
@@ -133,16 +140,16 @@ export function DetailScreen({ onNavigate, id, type }: DetailScreenProps) {
         type: contentType,
         title: detail?.name,
         poster: detail?.poster,
-        back: { screen: "detail", id, type },
+        back: { screen: "detail", id, type, back },
       });
     },
-    [onNavigate, id, type, detail?.name, detail?.poster],
+    [onNavigate, id, type, back, detail?.name, detail?.poster],
   );
 
   const isDirectlyPlayable = type !== "series";
 
-  const goHome = () => onNavigate({ screen: "home" });
-  useBackHandler(goHome);
+  const goBack = () => onNavigate(back ?? { screen: "home" });
+  useBackHandler(goBack);
 
   useEffect(() => {
     void setFocus(BACK_FOCUS_KEY);
@@ -152,7 +159,7 @@ export function DetailScreen({ onNavigate, id, type }: DetailScreenProps) {
     <Screen
       focusKey={SCREEN_FOCUS_KEY}
       title={detail?.name}
-      onBack={goHome}
+      onBack={goBack}
       backFocusKey={BACK_FOCUS_KEY}
     >
       {isLoading ? (

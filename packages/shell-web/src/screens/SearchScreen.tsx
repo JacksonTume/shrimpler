@@ -45,9 +45,22 @@ function PosterThumb({ src }: { src?: string }) {
   );
 }
 
-export function SearchScreen({ onNavigate }: NavigationProps) {
-  const { query, results, isSearching, error, setQuery, search } = useSearch();
-  const [submitted, setSubmitted] = useState(false);
+interface SearchScreenProps extends NavigationProps {
+  /** A previous search to restore (from the URL or Back from a result). */
+  initialQuery?: string;
+}
+
+export function SearchScreen({ onNavigate, initialQuery }: SearchScreenProps) {
+  const { query, results, isSearching, error, setQuery, search } =
+    useSearch(initialQuery);
+  // The query the shown results belong to (the field may have been edited
+  // since); Back from a result restores this one.
+  const [searched, setSearched] = useState<string | null>(
+    initialQuery !== undefined && initialQuery.trim() !== ""
+      ? initialQuery
+      : null,
+  );
+  const submitted = searched !== null;
 
   useBackHandler(() => onNavigate({ screen: "home" }));
 
@@ -56,7 +69,9 @@ export function SearchScreen({ onNavigate }: NavigationProps) {
   }, []);
 
   async function submit(): Promise<void> {
-    setSubmitted(true);
+    setSearched(query);
+    // Keep the query in the URL so Back from a result (or a reload) restores it.
+    onNavigate({ screen: "search", query }, { replace: true });
     await search();
   }
 
@@ -119,7 +134,12 @@ export function SearchScreen({ onNavigate }: NavigationProps) {
               title={resultLabel(item)}
               trailing={item.type}
               onPress={() =>
-                onNavigate({ screen: "detail", id: item.id, type: item.type })
+                onNavigate({
+                  screen: "detail",
+                  id: item.id,
+                  type: item.type,
+                  back: { screen: "search", query: searched ?? query },
+                })
               }
             />
           ))}

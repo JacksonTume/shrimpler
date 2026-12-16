@@ -17,7 +17,7 @@
     "dev": "pnpm --filter @shrimpler/shell-web dev",
     "smoke": "tsx scripts/addon-smoke.ts",
     "build": "pnpm --filter @shrimpler/shell-web build",
-    "verify": "pnpm lint && pnpm depcruise && pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm lint && pnpm format && pnpm depcruise && pnpm typecheck && pnpm test && pnpm build"
   },
   "devDependencies": {
     "@shrimpler/core": "workspace:*",

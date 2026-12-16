@@ -6,39 +6,55 @@ honest — this file is the entry point for anyone (human or agent) picking up
 work. Architectural decisions live in [adr/](adr/README.md); do not re-litigate
 them here.
 
-_Last updated: 2026-10-06_
+_Last updated: 2026-12-16_
 
 ## Next up
 
-1. **Web roadmap planning session** (decided 2026-10-05): web comes before any
-   further RN work. Hold a dedicated session to work out what the web build
-   still needs. Inputs: [Web shell — known bugs and gaps](#web-shell--known-bugs-and-gaps),
-   the open Phase 3 items, and the paused IPTV items. Settle scope, priority and
-   order, including whether the two web bugs go first. The output is a
-   prioritized web build plan written into this file, replacing this item.
-2. **First real run of `shell-rn`** on an Android device or emulator (Expo dev
-   client), once the web plan is underway. Mobile VOD parity has only been
-   verified by lint/typecheck/unit tests and a Metro bundle export — never on
-   hardware. Do this before building anything further on the RN shell. Since
-   the shell was written, it moved to Expo SDK 57 / RN 0.86 (2026-10-04), so
-   this is also the first run on that SDK.
+**Web VOD plan** (agreed 2026-12-16). Goal: finding and watching addon (VOD)
+content on the web build feels finished. IPTV stays paused, and RN waits until
+this is done. Each step lands as its own PR.
 
-**Waiting on a decision** (raised 2026-10-04/05, not yet answered):
+1. [x] **Web bugs and housekeeping** (2026-12-16) — Enter submits forms and
+       Left/Right move the caret in text fields (the focus engine now runs with
+       native events, and `focus/engine.ts` cancels mapped keys everywhere
+       except text fields); Back from detail returns to the search results
+       (the query lives in the route and the URL, `#/search/<query>`).
+       `pnpm format` is part of `verify` and CI; `FocusSpikeScreen` is deleted;
+       [ADR-0017](adr/ADR-0017-rn-shell-mobile-first.md) records the
+       mobile-first RN pivot.
+2. [ ] **Pluggable debrid.** End users may use any debrid service, so the
+       provider is a user setting: a provider picker in Settings with one
+       credentials form per provider, a TorBox provider next to Real-Debrid, and
+       "none" for addons that already return direct links. Stored settings move
+       to a provider-neutral shape, migrating the old Real-Debrid token. A new
+       ADR supersedes ADR-0013's single-provider wording. Check early whether
+       the TorBox API can be called from a browser (CORS).
+3. [ ] **Find content without TMDB.** Home rows from installed addons'
+       catalogs, a catalog browse screen for VOD addons, and search that also
+       queries addons that support it, merged with TMDB results when a key is
+       set.
+4. [ ] **Finish the player and continue watching.** Volume/mute, fullscreen,
+       audio-track picker, subtitles (addon subtitles + rendering, settling
+       §13.5), next episode, the seek bar's own label; remove a
+       continue-watching entry, and resume a series at its episode.
+5. [ ] **Verify end to end** in a real browser with real credentials in a
+       git-ignored `.env`: search or browse → detail → source → debrid → play →
+       resume. Fix what turns up.
 
-- Add `pnpm format` (`prettier --check`) to `verify` and CI. Formatting had
-  drifted across ~44 files because neither runs it.
-- Delete the unreachable `packages/shell-web/src/screens/FocusSpikeScreen.tsx`
-  and its test.
-- Write an ADR superseding ADR-0001's "RN-TV shell" wording for the
-  mobile-first RN shell. So far the pivot is recorded only here and in the
-  spec's superseded notes.
+Out of scope for this plan: PWA, TV packaging, Trakt, the torrent engine.
+
+**After the web plan:** the first real run of `shell-rn` on an Android device or
+emulator (Expo dev client). Mobile VOD parity has only been verified by
+lint/typecheck/unit tests and a Metro bundle export, never on hardware, and it
+is also the first run on Expo SDK 57 / RN 0.86. Do this before building anything
+further on the RN shell.
 
 ## Web shell — known bugs and gaps
 
 Found driving the dev build on 2026-10-05, and by reading the screens. Bugs
 first, then missing features not already listed under a phase.
 
-- **Bug: Enter doesn't submit forms.** Confirmed on Search (only clicking the
+- ✅ _Fixed 2026-12-16 (Next up, step 1)._ **Bug: Enter doesn't submit forms.** Confirmed on Search (only clicking the
   button searches). The spatial-nav engine's keydown listener calls
   `preventDefault()` on every mapped key (arrows and Enter) unless
   `shouldUseNativeEvents` is set (`norigin-spatial-navigation-core`,
@@ -46,7 +62,7 @@ first, then missing features not already listed under a phase.
   affected by the same mechanism. Not a regression from the 2026-10-04
   dependency bump: core 4.0.0 behaves the same. Unverified side effect:
   Left/Right inside a text field may move focus instead of the caret.
-- **Bug: Back from detail always goes Home** (`goHome` in `DetailScreen.tsx`),
+- ✅ _Fixed 2026-12-16 (Next up, step 1)._ **Bug: Back from detail always goes Home** (`goHome` in `DetailScreen.tsx`),
   dropping the search results the user came from.
 - **Player controls are minimal:** no volume/mute (so no way to unmute after
   the muted-autoplay fallback), no fullscreen, no subtitle or audio-track

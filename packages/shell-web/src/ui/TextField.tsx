@@ -4,8 +4,19 @@
 // move real DOM focus onto the field (onFocus → ref.focus()) so keystrokes land.
 // Renders an optional visible label wrapper; forwards value/type/placeholder/
 // disabled/aria-label.
+//
+// Inside the field, Enter submits the enclosing form and Left/Right move the
+// caret (the engine guard in ../focus/engine.ts leaves those keys native).
+// Left/Right only hand focus to a neighbour once the caret is already at that
+// edge, so a remote can still reach e.g. the Search button beside the field.
 
-import type { ChangeEvent, CSSProperties, ReactNode } from "react";
+import { useRef } from "react";
+import type {
+  ChangeEvent,
+  CSSProperties,
+  KeyboardEvent,
+  ReactNode,
+} from "react";
 import { useFocusable } from "../focus";
 
 interface TextFieldProps {
@@ -31,10 +42,31 @@ export function TextField({
   style,
   ...rest
 }: TextFieldProps) {
-  const { ref, focused } = useFocusable<object, HTMLInputElement>({
+  // Caret edges as they were when the key went down. The engine handles the
+  // arrow after the browser has already moved the caret, so reading the
+  // selection there would be one step late.
+  const edges = useRef({ atStart: true, atEnd: true });
+  const { ref, focused, focusSelf } = useFocusable<object, HTMLInputElement>({
     focusKey,
     onFocus: () => ref.current?.focus(),
+    onArrowPress: (direction) => {
+      if (direction === "left") return edges.current.atStart;
+      if (direction === "right") return edges.current.atEnd;
+      return true;
+    },
   });
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    const el = event.currentTarget;
+    const start = el.selectionStart;
+    const end = el.selectionEnd;
+    // null when the input type has no selection API: treat as at both edges.
+    edges.current = {
+      atStart: start === null || (start === 0 && end === 0),
+      atEnd:
+        end === null || (start === el.value.length && end === el.value.length),
+    };
+  }
 
   const input = (
     <input
@@ -47,6 +79,12 @@ export function TextField({
       onChange={(e: ChangeEvent<HTMLInputElement>) =>
         onChangeText(e.target.value)
       }
+      onKeyDown={onKeyDown}
+      // A click puts DOM focus here; move the engine's focus too, so Enter
+      // isn't also handed to whatever it had focused before.
+      onFocus={() => {
+        if (!focused) focusSelf();
+      }}
       aria-label={rest["aria-label"]}
       style={{
         display: "block",

@@ -11,7 +11,7 @@ import { CatalogScreen } from "./screens/CatalogScreen";
 import { CategoriesScreen } from "./screens/CategoriesScreen";
 import { PlaybackScreen } from "./screens/PlaybackScreen";
 import { Spinner, TideBar } from "./ui";
-import type { Route } from "./navigation";
+import type { NavigateOptions, Route } from "./navigation";
 import { hashToRoute, routeToHash } from "./route-url";
 import { isIptvEnabled } from "./features";
 
@@ -152,13 +152,19 @@ export function App({ reloadCore }: AppProps) {
   // ignore that echo and only react to user-driven changes (Back/Forward, edits).
   const selfHash = useRef<string | null>(null);
 
-  const navigate = useCallback((next: Route) => {
+  const navigate = useCallback((next: Route, options?: NavigateOptions) => {
     setRoute(next);
     const target = `#${routeToHash(next)}`;
-    if (window.location.hash !== target) {
-      selfHash.current = target;
-      window.location.hash = target; // pushes a history entry for Back/Forward
+    if (window.location.hash === target) {
+      return;
     }
+    if (options?.replace === true) {
+      // replaceState fires no hashchange, so there is no echo to ignore.
+      window.history.replaceState(window.history.state, "", target);
+      return;
+    }
+    selfHash.current = target;
+    window.location.hash = target; // pushes a history entry for Back/Forward
   }, []);
 
   useEffect(() => {
@@ -183,7 +189,7 @@ export function App({ reloadCore }: AppProps) {
       ) : route.screen === "settings" ? (
         <SettingsScreen onNavigate={navigate} reloadCore={reloadCore} />
       ) : route.screen === "search" ? (
-        <SearchScreen onNavigate={navigate} />
+        <SearchScreen onNavigate={navigate} initialQuery={route.query} />
       ) : route.screen === "categories" ? (
         <CategoriesScreen
           onNavigate={navigate}
@@ -201,7 +207,12 @@ export function App({ reloadCore }: AppProps) {
           total={route.total}
         />
       ) : route.screen === "detail" ? (
-        <DetailScreen onNavigate={navigate} id={route.id} type={route.type} />
+        <DetailScreen
+          onNavigate={navigate}
+          id={route.id}
+          type={route.type}
+          back={route.back}
+        />
       ) : route.screen === "player" ? (
         <PlaybackScreen
           onNavigate={navigate}

@@ -14,7 +14,8 @@ export type Route =
   | { screen: "home" }
   | { screen: "addons" }
   | { screen: "settings" }
-  | { screen: "search" }
+  // `query` restores the last search when coming Back from a result.
+  | { screen: "search"; query?: string }
   // The category list for a catalog (drill-down step 1) — pick a group before
   // seeing items, so 10k+ channels stay navigable (ADR-0006).
   | {
@@ -35,7 +36,9 @@ export type Route =
       genre?: string;
       total?: number;
     }
-  | { screen: "detail"; id: ContentId; type: MediaType }
+  // `back` is where the detail screen's Back goes (default Home), e.g. the
+  // search results it was opened from. Not kept in the URL.
+  | { screen: "detail"; id: ContentId; type: MediaType; back?: Route }
   // Playback carries an already-resolved source (with a playable url), the
   // content identity it belongs to (for continue-watching progress + resume),
   // an optional display snapshot, and the route to return to on Back.
@@ -51,6 +54,11 @@ export type Route =
 
 export type ScreenName = Route["screen"];
 
+export interface NavigateOptions {
+  /** Replace the current history entry instead of pushing a new one. */
+  replace?: boolean;
+}
+
 export interface NavigationProps {
-  onNavigate: (route: Route) => void;
+  onNavigate: (route: Route, options?: NavigateOptions) => void;
 }

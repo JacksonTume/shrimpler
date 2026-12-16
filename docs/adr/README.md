@@ -21,3 +21,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0014](ADR-0014-continue-watching-library.md)        | Continue-watching library: data model, keys, throttle, eviction      |
 | [ADR-0015](ADR-0015-epg-streaming-xmltv.md)              | EPG pipeline: streaming XMLTV parse, tvg-id matching, snapshot cache |
 | [ADR-0016](ADR-0016-reef-ui-kit-shared-tokens.md)        | Reef: in-house UI kit per shell, design tokens shared via shared-ui  |
+| [ADR-0017](ADR-0017-rn-shell-mobile-first.md)            | RN shell is mobile-first (Expo); TV moves to Phase 3                 |
