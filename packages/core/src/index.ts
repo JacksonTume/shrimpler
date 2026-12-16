@@ -149,3 +149,11 @@ export type { DebridProviderId, DebridSettings } from "./debrid/index";
 
 export { TmdbProvider } from "./providers/index";
 export type { TmdbProviderOptions } from "./providers/index";
+
+// Discovery through installed addons (§6.1, ADR-0019).
+export { createDiscoveryService } from "./discovery/index";
+export type {
+  AddonCatalogRef,
+  AddonCatalogRow,
+  DiscoveryService,
+} from "./discovery/index";

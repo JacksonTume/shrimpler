@@ -47,6 +47,7 @@ function createEngine(
     setEnabled: vi.fn(),
     list: () => [],
     getCatalog,
+    getCatalogFrom: () => Promise.resolve([]),
     getCatalogGenres: () => Promise.resolve([]),
     getMeta: () => Promise.resolve(null),
     getStreams: () => Promise.resolve([]),

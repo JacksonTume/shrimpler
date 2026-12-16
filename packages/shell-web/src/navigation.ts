@@ -39,6 +39,15 @@ export type Route =
   // `back` is where the detail screen's Back goes (default Home), e.g. the
   // search results it was opened from. Not kept in the URL.
   | { screen: "detail"; id: ContentId; type: MediaType; back?: Route }
+  // One addon's catalog (ADR-0019), addressed by the addon's manifest URL so
+  // same-named catalogs from different addons stay apart. `genre` filters.
+  | {
+      screen: "browse";
+      manifestUrl: string;
+      catalogType: MediaType;
+      catalogId: string;
+      genre?: string;
+    }
   // Playback carries an already-resolved source (with a playable url), the
   // content identity it belongs to (for continue-watching progress + resume),
   // an optional display snapshot, and the route to return to on Back.

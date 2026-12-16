@@ -3,6 +3,8 @@
 // the core at startup via its composition root. Core purity invariant (§2.2,
 // ADR-0001): this module must run in plain Node with no UI.
 
+import { createDiscoveryService } from "./discovery/index";
+import type { DiscoveryService } from "./discovery/index";
 import type { PlayerAdapter } from "./adapters/player";
 import type { StorageAdapter } from "./adapters/storage";
 import type { HttpAdapter } from "./adapters/http";
@@ -97,6 +99,11 @@ export interface Core {
    */
   readonly streams: StreamService;
   /**
+   * Finding content through installed addons (§6.1, ADR-0019): board rows for
+   * home, per-addon catalog paging, and addon search.
+   */
+  readonly discovery: DiscoveryService;
+  /**
    * Library/state (§3, §10 step 8, ADR-0014): continue-watching persistence,
    * fed by player `timeupdate`. Watchlist + installed-sources surfaces grow
    * here later.
@@ -157,6 +164,7 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     metadata,
     debrid: deps.debrid,
   });
+  const discovery = createDiscoveryService({ addons });
   const library = createLibrary({ storage: deps.storage });
   const iptv = createIptvService({
     storage: deps.storage,
@@ -191,6 +199,7 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     metadata,
     debrid: deps.debrid,
     streams,
+    discovery,
     library,
     iptv,
     epg,

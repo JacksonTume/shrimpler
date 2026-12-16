@@ -29,6 +29,7 @@ function createEngine(genres: CatalogGenre[]): AddonEngine {
     setEnabled: vi.fn(),
     list: () => [],
     getCatalog: () => Promise.resolve([]),
+    getCatalogFrom: () => Promise.resolve([]),
     getCatalogGenres: () => Promise.resolve(genres),
     getMeta: () => Promise.resolve(null),
     getStreams: () => Promise.resolve([]),

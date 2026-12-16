@@ -23,6 +23,17 @@ export interface AddonEngine {
     catalogId: string,
     extra?: CatalogExtra,
   ): Promise<MetaPreview[]>;
+  /**
+   * One addon's catalog only (no fan-out/merge), for UIs that show catalogs
+   * per addon (home rows, catalog browse). Unknown addon, disabled addon, or
+   * a failed request → [] (failures are reported via onError).
+   */
+  getCatalogFrom(
+    manifestUrl: string,
+    type: MediaType,
+    catalogId: string,
+    extra?: CatalogExtra,
+  ): Promise<MetaPreview[]>;
   getCatalogGenres(type: MediaType, catalogId: string): Promise<CatalogGenre[]>;
   getMeta(id: ContentId, type: MediaType): Promise<MetaDetail | null>;
   getStreams(id: ContentId, type: MediaType): Promise<PlayableSource[]>;

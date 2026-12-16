@@ -57,6 +57,18 @@ export const labels = {
   searching: "Searching…",
   searchEmpty: "No results.",
   searchError: "Could not search. Please try again.",
+  // Search results come from two places: the user's own sources (addon
+  // catalogs that support search) and the metadata provider (TMDB).
+  searchFromSources: "From your sources",
+  searchFromMetadata: "From TMDB",
+
+  // Browsing the user's sources (ADR-0019): home rows and a full catalog view.
+  // Row and catalog names are passthrough from the source the user added.
+  seeAll: "See all",
+  browseLoading: "Loading…",
+  browseEmpty: "Nothing here.",
+  browseError: "Could not load this. Please try again.",
+  browseNotFound: "This menu is no longer available. Check your playlists.",
 
   // Live TV / IPTV (§8, ADR-0006). "Channel"/"catalog" is internal vocabulary;
   // the presentation layer says "Live TV". Playlists are user-supplied M3U URLs

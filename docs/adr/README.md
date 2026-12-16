@@ -23,3 +23,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0016](ADR-0016-reef-ui-kit-shared-tokens.md)        | Reef: in-house UI kit per shell, design tokens shared via shared-ui  |
 | [ADR-0017](ADR-0017-rn-shell-mobile-first.md)            | RN shell is mobile-first (Expo); TV moves to Phase 3                 |
 | [ADR-0018](ADR-0018-user-selectable-debrid-provider.md)  | Debrid provider is a user setting; TorBox joins Real-Debrid          |
+| [ADR-0019](ADR-0019-discovery-through-addon-catalogs.md) | Discovery through the user's addon catalogs: board, browse, search   |

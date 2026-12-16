@@ -317,6 +317,29 @@ export async function createAddonEngine(
       return merged;
     },
 
+    async getCatalogFrom(
+      manifestUrl: string,
+      type: MediaType,
+      catalogId: string,
+      extra?: CatalogExtra,
+    ): Promise<MetaPreview[]> {
+      const targets = serving("catalog", type).filter(
+        (target) =>
+          target.manifestUrl === manifestUrl &&
+          target.manifest.catalogs.some(
+            (c) => c.type === type && c.id === catalogId,
+          ),
+      );
+      const [items] = await fanOut(
+        targets.slice(0, 1),
+        "catalog",
+        timeouts.catalogMs,
+        (target) => target.getCatalog(type, catalogId, extra),
+        [] as MetaPreview[],
+      );
+      return items ?? [];
+    },
+
     async getCatalogGenres(
       type: MediaType,
       catalogId: string,

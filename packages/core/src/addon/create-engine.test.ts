@@ -243,6 +243,37 @@ describe("catalog fan-out & merge", () => {
     expect(await engine.getCatalog("movie", "nonexistent")).toEqual([]);
   });
 
+  it("getCatalogFrom asks only the named addon", async () => {
+    const { engine, http } = await engineWith({
+      [MOVIES_URL]: { body: MOVIES_MANIFEST },
+      [EXTRAS_URL]: { body: EXTRAS_MANIFEST },
+      [CATALOG_A]: {
+        body: { metas: [{ id: "tt1", type: "movie", name: "One" }] },
+      },
+      [CATALOG_B]: {
+        body: { metas: [{ id: "tt3", type: "movie", name: "Three" }] },
+      },
+    });
+    await engine.install(MOVIES_URL);
+    await engine.install(EXTRAS_URL);
+
+    const items = await engine.getCatalogFrom(EXTRAS_URL, "movie", "popular");
+    expect(items.map((m) => m.id)).toEqual(["tt3"]);
+    expect(http.calls).not.toContain(CATALOG_A);
+
+    await engine.setEnabled(EXTRAS_URL, false);
+    expect(await engine.getCatalogFrom(EXTRAS_URL, "movie", "popular")).toEqual(
+      [],
+    );
+    expect(
+      await engine.getCatalogFrom(
+        "https://nope/manifest.json",
+        "movie",
+        "popular",
+      ),
+    ).toEqual([]);
+  });
+
   it("isolates failures: a broken addon never blocks the others", async () => {
     const errors: AddonEngineError[] = [];
     const { engine } = await engineWith(

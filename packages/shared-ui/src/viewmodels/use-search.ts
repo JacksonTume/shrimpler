@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Spec §5 — view-model for the search screen. Title search over core.metadata
-// (TMDB-backed in v1). Submit-driven (not live/debounced) to keep requests
+// (TMDB) and, in parallel, the user's searchable addon catalogs
+// (core.discovery, ADR-0019), kept as two result lists. Submit-driven (not live/debounced) to keep requests
 // deliberate on a remote; a monotonic request id guards against out-of-order
 // responses so a slow earlier query can't overwrite a newer one. Errors surface
 // as a label, never the raw message (ADR-0007). Plain React state (ADR-0011).
@@ -15,7 +16,10 @@ import { useCore } from "../context/core-context";
 
 export interface UseSearchResult {
   query: string;
+  /** Results from the metadata providers (TMDB). */
   results: readonly MetaPreview[];
+  /** Results from the user's own sources (addon catalogs with search). */
+  addonResults: readonly MetaPreview[];
   isSearching: boolean;
   /** A labels value ready to render, or null. Never the raw error message. */
   error: string | null;
@@ -28,9 +32,10 @@ export interface UseSearchResult {
 }
 
 export function useSearch(initialQuery = ""): UseSearchResult {
-  const metadata = useCore().metadata;
+  const { metadata, discovery } = useCore();
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<readonly MetaPreview[]>([]);
+  const [addonResults, setAddonResults] = useState<readonly MetaPreview[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Monotonic id: only the latest in-flight request may commit its result.
@@ -42,28 +47,36 @@ export function useSearch(initialQuery = ""): UseSearchResult {
       const requestId = ++requestRef.current;
       if (trimmed === "") {
         setResults([]);
+        setAddonResults([]);
         setError(null);
         setIsSearching(false);
         return;
       }
       setIsSearching(true);
       setError(null);
-      try {
-        const found = await metadata.search(trimmed);
-        if (requestRef.current === requestId) {
-          setResults(found);
-        }
-      } catch {
-        if (requestRef.current === requestId) {
-          setError(labels.searchError);
-        }
-      } finally {
-        if (requestRef.current === requestId) {
-          setIsSearching(false);
-        }
+      // Both sides run in parallel; one failing still shows the other.
+      const [fromProviders, fromAddons] = await Promise.allSettled([
+        metadata.search(trimmed),
+        discovery.search(trimmed),
+      ]);
+      if (requestRef.current !== requestId) {
+        return;
       }
+      setResults(
+        fromProviders.status === "fulfilled" ? fromProviders.value : [],
+      );
+      setAddonResults(
+        fromAddons.status === "fulfilled" ? fromAddons.value : [],
+      );
+      if (
+        fromProviders.status === "rejected" &&
+        fromAddons.status === "rejected"
+      ) {
+        setError(labels.searchError);
+      }
+      setIsSearching(false);
     },
-    [metadata, query],
+    [metadata, discovery, query],
   );
 
   // Restore a previous search once, on mount. Later changes to initialQuery
@@ -75,5 +88,13 @@ export function useSearch(initialQuery = ""): UseSearchResult {
     }
   }, []);
 
-  return { query, results, isSearching, error, setQuery, search };
+  return {
+    query,
+    results,
+    addonResults,
+    isSearching,
+    error,
+    setQuery,
+    search,
+  };
 }

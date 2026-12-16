@@ -26,8 +26,16 @@ function createResolver(search: MetadataResolver["search"]): MetadataResolver {
   };
 }
 
-function renderSearch(resolver: MetadataResolver, initialQuery?: string) {
-  const core = { metadata: resolver } as unknown as Core;
+function renderSearch(
+  resolver: MetadataResolver,
+  initialQuery?: string,
+  addonSearch: (q: string) => Promise<MetaPreview[]> = () =>
+    Promise.resolve([]),
+) {
+  const core = {
+    metadata: resolver,
+    discovery: { search: addonSearch },
+  } as unknown as Core;
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(CoreProvider, { core, children });
   return renderHook(() => useSearch(initialQuery), { wrapper });
@@ -67,9 +75,11 @@ describe("useSearch", () => {
     expect(result.current.results).toHaveLength(0);
   });
 
-  it("surfaces a neutral label when search throws", async () => {
+  it("surfaces a neutral label when both searches throw", async () => {
     const resolver = createResolver(() => Promise.reject(new Error("boom")));
-    const { result } = renderSearch(resolver);
+    const { result } = renderSearch(resolver, undefined, () =>
+      Promise.reject(new Error("down")),
+    );
 
     act(() => result.current.setQuery("obs"));
     await act(async () => {
@@ -135,5 +145,32 @@ describe("useSearch", () => {
       await result.current.search("other");
     });
     expect(search).toHaveBeenCalledWith("other");
+  });
+
+  it("returns addon results alongside provider results", async () => {
+    const { result } = renderSearch(
+      createResolver(() => Promise.resolve([preview("tmdb:1", "Heat")])),
+      undefined,
+      () => Promise.resolve([preview("tt1", "Heat (addon)")]),
+    );
+    await act(async () => {
+      await result.current.search("heat");
+    });
+    expect(result.current.results.map((m) => m.id)).toEqual(["tmdb:1"]);
+    expect(result.current.addonResults.map((m) => m.id)).toEqual(["tt1"]);
+    expect(result.current.error).toBeNull();
+  });
+
+  it("keeps addon results when the provider search fails", async () => {
+    const { result } = renderSearch(
+      createResolver(() => Promise.reject(new Error("no key"))),
+      undefined,
+      () => Promise.resolve([preview("tt1", "Heat")]),
+    );
+    await act(async () => {
+      await result.current.search("heat");
+    });
+    expect(result.current.addonResults).toHaveLength(1);
+    expect(result.current.error).toBeNull();
   });
 });

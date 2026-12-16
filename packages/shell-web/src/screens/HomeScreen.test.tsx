@@ -13,7 +13,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreProvider, labels } from "@shrimpler/shared-ui";
-import type { Core, Library, ProgressEntry } from "@shrimpler/core";
+import type {
+  AddonCatalogRow,
+  Core,
+  Library,
+  ProgressEntry,
+} from "@shrimpler/core";
 import { destroyFocusEngine, initFocusEngine } from "../focus";
 import type { Route } from "../navigation";
 import { HomeScreen } from "./HomeScreen";
@@ -27,8 +32,15 @@ function fakeLibrary(entries: ProgressEntry[]): Library {
   };
 }
 
-function renderHome(entries: ProgressEntry[], onNavigate: (r: Route) => void) {
-  const core = { library: fakeLibrary(entries) } as unknown as Core;
+function renderHome(
+  entries: ProgressEntry[],
+  onNavigate: (r: Route) => void,
+  board: AddonCatalogRow[] = [],
+) {
+  const core = {
+    library: fakeLibrary(entries),
+    discovery: { loadBoard: () => Promise.resolve(board) },
+  } as unknown as Core;
   return render(
     <CoreProvider core={core}>
       <HomeScreen onNavigate={onNavigate} />
@@ -113,6 +125,49 @@ describe("HomeScreen IPTV gate", () => {
       catalogType: "tv",
       catalogId: "iptv:live",
       title: labels.liveTv,
+    });
+  });
+});
+
+describe("HomeScreen addon rows", () => {
+  beforeEach(() => initFocusEngine());
+  afterEach(() => {
+    cleanup();
+    destroyFocusEngine();
+  });
+
+  const row: AddonCatalogRow = {
+    catalog: {
+      manifestUrl: "https://addon.example/manifest.json",
+      addonName: "My Addon",
+      type: "movie",
+      id: "top",
+      name: "Top Movies",
+      genres: [],
+    },
+    items: [{ id: "tt1", type: "movie", name: "Heat" }],
+  };
+
+  it("renders a row per catalog with See all and opens detail", async () => {
+    const onNavigate = vi.fn();
+    renderHome([], onNavigate, [row]);
+
+    await screen.findByText("Top Movies");
+    expect(screen.getByText("My Addon")).toBeDefined();
+
+    fireEvent.click(screen.getByText("Heat"));
+    expect(onNavigate).toHaveBeenLastCalledWith({
+      screen: "detail",
+      id: "tt1",
+      type: "movie",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: labels.seeAll }));
+    expect(onNavigate).toHaveBeenLastCalledWith({
+      screen: "browse",
+      manifestUrl: "https://addon.example/manifest.json",
+      catalogType: "movie",
+      catalogId: "top",
     });
   });
 });
