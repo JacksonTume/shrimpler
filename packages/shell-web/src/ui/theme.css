@@ -187,3 +187,186 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* Player (ADR-0022). Hover, breakpoints and the picture's cue box can't be
+ * inline styles; everything else about the player is. */
+.reef-player {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--black);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.reef-player[data-controls="false"] {
+  cursor: none;
+}
+.reef-player video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+/* Lift subtitles clear of the bar while it is showing (Chromium, Safari). */
+.reef-player video::-webkit-media-text-track-container {
+  transform: translateY(-1.5rem);
+  transition: transform 180ms ease;
+}
+.reef-player[data-controls="true"] video::-webkit-media-text-track-container {
+  transform: translateY(-7.5rem);
+}
+.reef-player-chrome {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+.reef-player[data-controls="true"] .reef-player-chrome {
+  opacity: 1;
+  pointer-events: auto;
+}
+/* Tab focus drives the spatial focus, whose ring is the one to show. */
+.reef-player :focus:not(input) {
+  outline: none;
+}
+/* The focus ring is for keys and remotes; it would only distract a mouse. */
+.reef-player[data-input="pointer"] [data-focused="true"] {
+  box-shadow: none;
+}
+.reef-player[data-input="pointer"]
+  .reef-player-button:not(:hover)
+  + .reef-player-tip {
+  display: none;
+}
+.reef-player-button {
+  transition: background 120ms ease;
+}
+.reef-player-button:hover {
+  background: var(--line-strong);
+}
+
+.reef-timeline {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+}
+/* The ring belongs on the thin track, not the taller hit area. */
+.reef-timeline[data-focused="true"] {
+  box-shadow: none;
+}
+.reef-timeline[data-focused="true"] .reef-timeline-track {
+  box-shadow: var(--focus-ring);
+}
+.reef-player[data-input="pointer"] .reef-timeline-track {
+  box-shadow: none;
+}
+.reef-timeline[aria-disabled="true"] {
+  cursor: default;
+}
+.reef-timeline-track {
+  position: relative;
+  width: 100%;
+  height: 5px;
+  border-radius: var(--r-pill);
+  background: var(--line-strong);
+  transition: height 120ms ease;
+}
+.reef-timeline-track > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: var(--r-pill);
+}
+.reef-timeline-thumb {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: var(--coral);
+  pointer-events: none;
+}
+.reef-timeline:hover .reef-timeline-track,
+.reef-timeline[data-active="true"] .reef-timeline-track {
+  height: 8px;
+}
+
+.reef-player-menu {
+  position: absolute;
+  right: 1.25rem;
+  bottom: 6.75rem;
+  z-index: 5;
+  width: min(340px, calc(100vw - 2.5rem));
+  max-height: calc(100vh - 11rem);
+  overflow-y: auto;
+  /* Keep the focused option clear of the timing row pinned at the bottom. */
+  scroll-padding-bottom: 4rem;
+  padding: 0.5rem;
+  border-radius: var(--r-md);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-lg);
+}
+.reef-player-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 42px;
+  padding: 0.4rem 0.75rem;
+  border-radius: var(--r-sm);
+  text-align: left;
+}
+.reef-player-option:hover {
+  background: var(--surface-2);
+}
+
+.reef-player-flash {
+  animation: reef-flash 650ms ease-out forwards;
+}
+@keyframes reef-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+  20%,
+  60% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reef-player *,
+  .reef-player video::-webkit-media-text-track-container {
+    transition: none !important;
+  }
+  @keyframes reef-flash {
+    0%,
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+}
+.reef-player-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.6rem 0.5rem 1rem;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: var(--fs-small);
+  pointer-events: auto;
+}

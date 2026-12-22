@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// ADR-0022 — subtitles are picked by language, then (if there are several files
+// for it) by version. A subtitles addon returns dozens of files per title under
+// mixed codes ("en", "eng"); a flat list of them is unusable.
+
+import type { TrackInfo } from "@shrimpler/core";
+
+export interface SubtitleLanguage {
+  /** Canonical code ("eng" → "en"); what a remembered choice stores. */
+  code: string;
+  /** Display name ("English"). */
+  name: string;
+  /** Every file in this language, in the order the sources returned them. */
+  tracks: TrackInfo[];
+}
+
+/** "eng" → "en", "pt-br" → "pt-BR"; free text is kept, lower-cased. */
+export function languageCode(raw: string): string {
+  const trimmed = raw.trim();
+  try {
+    return Intl.getCanonicalLocales(trimmed)[0] ?? trimmed.toLowerCase();
+  } catch {
+    return trimmed.toLowerCase();
+  }
+}
+
+/** A language's display name, or the raw text when it isn't a known code. */
+export function languageName(raw: string, locale = "en"): string {
+  const trimmed = raw.trim();
+  try {
+    const name = new Intl.DisplayNames([locale, "en"], { type: "language" }).of(
+      trimmed,
+    );
+    // Unknown codes come back as the (canonicalised) code itself.
+    return name === undefined || name.toLowerCase() === trimmed.toLowerCase()
+      ? trimmed
+      : name;
+  } catch {
+    return trimmed;
+  }
+}
+
+/**
+ * Group tracks by language. The preferred language leads, the rest are
+ * alphabetical; a track with no language is grouped under its own label.
+ */
+export function groupSubtitles(
+  tracks: readonly TrackInfo[],
+  preferred: string | null = null,
+  locale = "en",
+): SubtitleLanguage[] {
+  const groups = new Map<string, SubtitleLanguage>();
+  for (const track of tracks) {
+    const raw = track.lang ?? track.label;
+    const code = languageCode(raw);
+    const group = groups.get(code);
+    if (group !== undefined) {
+      group.tracks.push(track);
+    } else {
+      groups.set(code, {
+        code,
+        name: languageName(raw, locale),
+        tracks: [track],
+      });
+    }
+  }
+  return [...groups.values()].sort((a, b) => {
+    if (a.code === preferred) return -1;
+    if (b.code === preferred) return 1;
+    return a.name.localeCompare(b.name);
+  });
+}

@@ -9,19 +9,7 @@
 
 import type { EpisodeRef, ProgressEntry } from "@shrimpler/core";
 
-/** Seconds → m:ss (or h:mm:ss) for the player's transport readout. */
-export function formatTime(totalSec: number): string {
-  if (!Number.isFinite(totalSec) || totalSec < 0) {
-    return "0:00";
-  }
-  const total = Math.floor(totalSec);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const mm = hours > 0 ? String(minutes).padStart(2, "0") : String(minutes);
-  const ss = String(seconds).padStart(2, "0");
-  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
-}
+export { formatTime } from "@shrimpler/shared-ui";
 
 /** Watch progress as a 0..1 fraction; 0 when the duration is unknown. */
 export function progressFraction(entry: ProgressEntry): number {

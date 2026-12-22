@@ -15,7 +15,7 @@ export function BackButton({
   /** Optional stable key so a screen can setFocus() to it on mount. */
   focusKey?: string;
 }) {
-  const { ref, focused } = useFocusable<object, HTMLButtonElement>({
+  const { ref, focused, focusSelf } = useFocusable<object, HTMLButtonElement>({
     focusKey,
     onEnterPress: onBack,
   });
@@ -24,6 +24,7 @@ export function BackButton({
       ref={ref}
       type="button"
       data-focused={focused}
+      onFocus={() => focusSelf()}
       onClick={onBack}
       style={{
         display: "inline-flex",

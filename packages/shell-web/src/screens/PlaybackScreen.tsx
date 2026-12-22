@@ -1,229 +1,108 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Playback screen (§7.1, §10 step 4): mounts a real Html5VideoPlayerAdapter,
-// renders its <video> element full-bleed, and drives it with transport controls
-// (play/pause, seek, back) styled in the Reef palette (coral tide seek bar). The
-// player is web-specific, so the screen constructs the concrete adapter directly
-// to reach its `element` (the core PlayerAdapter contract is DOM-less by design,
-// ADR-0001/0008). It receives an already-resolved source (a playable url from the
-// stream picker → debrid), so no resolution happens here.
+// Playback screen (§7.1, §10 step 4), laid out and driven per ADR-0022: the
+// picture fills the window and the controls float over it, appearing on any
+// input and leaving while it plays. It receives an already-resolved source (from
+// the stream picker → debrid), so no resolution happens here. usePlayback owns
+// the player; this file owns input and layout.
 //
-// Controls: play/pause, seek, volume/mute (remembered across sessions), addon
-// and embedded subtitles (ADR-0020), audio tracks where the browser exposes
-// them, full screen, and "Next episode" near the end of an episode. Keyboard:
-// Space/K play-pause, M mute, F full screen (arrows stay with spatial nav).
+//   Mouse     click = play/pause, double-click = full screen, bar = seek
+//   Touch     tap = show/hide controls, double-tap a side = skip 10 s
+//   Keys/TV   Left/Right = skip, Enter = play/pause, Up/Down = the buttons
+//   Keyboard  Space/K play, J/L skip, M mute, -/+ volume, C subtitles, F full screen
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
-import { labels, useSubtitles, useWatchProgress } from "@shrimpler/shared-ui";
-import type {
-  ContentId,
-  MediaType,
-  PlayableSource,
-  PlayerState,
-  SubtitleTrack,
-  TrackInfo,
-} from "@shrimpler/core";
+import type { MouseEvent, PointerEvent } from "react";
+import {
+  SKIP_SEC,
+  formatTime,
+  groupSubtitles,
+  labels,
+  languageCode,
+  useControlsVisibility,
+  useSeeker,
+} from "@shrimpler/shared-ui";
+import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
 import { FocusContext, setFocus, useBackHandler, useFocusable } from "../focus";
-import { BackButton } from "../components/BackButton";
-import { Badge, Button, Callout } from "../ui";
-import { Html5VideoPlayerAdapter } from "../players/html5-video";
-import type { ExternalSubtitle } from "../players/html5-video";
 import { isEditableTarget } from "../focus/engine";
+import { BackButton } from "../components/BackButton";
+import { ControlButton } from "../components/player/ControlButton";
+import {
+  MenuOption,
+  MenuSection,
+  PlayerMenu,
+} from "../components/player/PlayerMenu";
+import { Timeline } from "../components/player/Timeline";
+import { Icon } from "../components/player/icons";
+import type { IconName } from "../components/player/icons";
+import { readSubtitlePreference } from "../players/player-prefs";
+import { usePlayback } from "../players/use-playback";
+import type { Playback } from "../players/use-playback";
+import { Badge, Button, Spinner } from "../ui";
+import { isPageFullscreen, leaveFullscreen } from "../fullscreen";
 import type { Route } from "../navigation";
 
 const SCREEN_FOCUS_KEY = "PLAYER";
-const PLAYPAUSE_FOCUS_KEY = "PLAYER_PLAYPAUSE";
 const BACK_FOCUS_KEY = "PLAYER_BACK";
-const MENU_FOCUS_KEY = "PLAYER_MENU";
-const VOLUME_STORAGE_KEY = "shrimpler:player:volume";
-/** Show "Next episode" this many seconds before the end. */
+const TIMELINE_FOCUS_KEY = "PLAYER_TIMELINE";
+const PLAY_FOCUS_KEY = "PLAYER_PLAYPAUSE";
+const CARD_FOCUS_KEY = "PLAYER_CARD";
+const SLOW_FOCUS_KEY = "PLAYER_SLOW";
+const MENU_BUTTON_KEY = {
+  tracks: "PLAYER_TRACKS",
+  speed: "PLAYER_SPEED",
+} as const;
+type Menu = keyof typeof MENU_BUTTON_KEY;
+
+/** Offer the next episode this many seconds before the end. */
 const NEXT_EPISODE_LEAD_SEC = 90;
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+const VOLUME_STEP = 0.05;
+const DELAY_STEP_SEC = 0.5;
+/** How long the "Resumed at" and subtitle-failure notes stay. */
+const NOTE_MS = 8000;
+const DOUBLE_TAP_MS = 300;
+/** Stalls shorter than this pass without a spinner. */
+const SPINNER_DELAY_MS = 400;
+/** After this long a stall is probably the source: offer another one. */
+const SLOW_SOURCE_MS = 12000;
 
-function readVolume(): { volume: number; muted: boolean } {
-  try {
-    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
-    if (raw !== null) {
-      const parsed = JSON.parse(raw) as { volume?: unknown; muted?: unknown };
-      const volume =
-        typeof parsed.volume === "number"
-          ? Math.min(1, Math.max(0, parsed.volume))
-          : 1;
-      return { volume, muted: parsed.muted === true };
-    }
-  } catch {
-    // Unreadable: defaults.
-  }
-  return { volume: 1, muted: false };
+const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta"]);
+
+/** True on touch-first devices, which get large centre controls. */
+function isTouchFirst(): boolean {
+  return window.matchMedia?.("(pointer: coarse)").matches === true;
 }
 
-function writeVolume(volume: number, muted: boolean): void {
-  try {
-    window.localStorage.setItem(
-      VOLUME_STORAGE_KEY,
-      JSON.stringify({ volume, muted }),
-    );
-  } catch {
-    // Storage full or blocked: not worth surfacing.
-  }
+interface Flash {
+  id: number;
+  icon: IconName;
+  text?: string;
 }
 
-/** A language name for a subtitle code ("en"/"eng" → "English"). */
-function languageName(code: string): string {
-  try {
-    const names = new Intl.DisplayNames([navigator.language, "en"], {
-      type: "language",
-    });
-    return names.of(code) ?? code;
-  } catch {
-    return code;
-  }
-}
-
-/** Label addon subtitle files by language, numbering repeats ("English 2"). */
-function toExternal(tracks: readonly SubtitleTrack[]): ExternalSubtitle[] {
-  const seen = new Map<string, number>();
-  return tracks.map((track) => {
-    const name = languageName(track.lang);
-    const n = (seen.get(name) ?? 0) + 1;
-    seen.set(name, n);
-    return {
-      id: `addon:${track.id}`,
-      label: n === 1 ? name : `${name} ${n}`,
-      lang: track.lang,
-      url: track.url,
-    };
-  });
-}
-
-/** A focusable round icon button for the transport bar. */
-function ControlButton({
-  label,
-  onPress,
-  children,
-  focusKey,
-  pressed,
-  primary,
-}: {
-  label: string;
-  onPress: () => void;
-  children: ReactNode;
-  focusKey?: string;
-  pressed?: boolean;
-  primary?: boolean;
-}) {
-  const { ref, focused } = useFocusable<object, HTMLButtonElement>({
-    focusKey,
-    onEnterPress: onPress,
-  });
-  return (
-    <button
-      ref={ref}
-      type="button"
-      data-focused={focused}
-      onClick={onPress}
-      aria-label={label}
-      title={label}
-      aria-pressed={pressed}
-      style={{
-        width: primary === true ? 48 : 40,
-        height: primary === true ? 48 : 40,
-        flexShrink: 0,
-        borderRadius: "50%",
-        background:
-          primary === true
-            ? "linear-gradient(180deg, var(--coral), var(--coral-deep))"
-            : "rgba(255,255,255,0.08)",
-        color: primary === true ? "var(--bg)" : "var(--sand)",
-        fontSize: primary === true ? "1.1rem" : "0.85rem",
-        fontWeight: 700,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <span aria-hidden>{children}</span>
-    </button>
-  );
-}
-
-/** A pick-one list (subtitles / audio) shown above the transport bar. */
-function TrackMenu({
-  title,
-  options,
-  activeId,
-  onPick,
-  onClose,
-}: {
-  title: string;
-  options: Array<{ id: string | null; label: string }>;
-  activeId: string | null | undefined;
-  onPick: (id: string | null) => void;
-  onClose: () => void;
-}) {
-  const { ref, focusKey } = useFocusable<object, HTMLDivElement>({
-    focusKey: MENU_FOCUS_KEY,
-    isFocusBoundary: true,
-  });
+/** `active`, but only for `ms` after it turns true. */
+function useBriefly(active: boolean, ms: number): boolean {
+  const [expired, setExpired] = useState(false);
   useEffect(() => {
-    void setFocus(MENU_FOCUS_KEY);
-  }, []);
-  return (
-    <FocusContext.Provider value={focusKey}>
-      <div
-        ref={ref}
-        role="dialog"
-        aria-label={title}
-        style={{
-          position: "absolute",
-          right: "1.25rem",
-          bottom: "6rem",
-          zIndex: 3,
-          maxHeight: "50vh",
-          overflowY: "auto",
-          minWidth: 220,
-          padding: "0.75rem",
-          borderRadius: "var(--r-md)",
-          background: "var(--surface)",
-          border: "1px solid var(--line)",
-          boxShadow: "var(--shadow)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "0.35rem",
-        }}
-      >
-        <strong style={{ padding: "0 0.25rem 0.25rem" }}>{title}</strong>
-        {options.map((option) => (
-          <Button
-            key={option.id ?? "off"}
-            size="sm"
-            variant={option.id === (activeId ?? null) ? "primary" : "subtle"}
-            aria-pressed={option.id === (activeId ?? null)}
-            onPress={() => onPick(option.id)}
-            style={{ justifyContent: "flex-start" }}
-          >
-            {option.label}
-          </Button>
-        ))}
-        <Button size="sm" variant="ghost" onPress={onClose}>
-          {labels.closeMenu}
-        </Button>
-      </div>
-    </FocusContext.Provider>
-  );
+    setExpired(false);
+    if (!active) return undefined;
+    const timer = setTimeout(() => setExpired(true), ms);
+    return () => clearTimeout(timer);
+  }, [active, ms]);
+  return active && !expired;
 }
 
-/** Seconds → m:ss (or h:mm:ss) for the transport readout. */
-function formatTime(totalSec: number): string {
-  if (!Number.isFinite(totalSec) || totalSec < 0) {
-    return "0:00";
-  }
-  const total = Math.floor(totalSec);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const mm = hours > 0 ? String(minutes).padStart(2, "0") : String(minutes);
-  const ss = String(seconds).padStart(2, "0");
-  return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`;
+/** `active`, once it has lasted `ms`. */
+function useDelayed(active: boolean, ms: number): boolean {
+  const [due, setDue] = useState(false);
+  useEffect(() => {
+    if (!active) {
+      setDue(false);
+      return undefined;
+    }
+    const timer = setTimeout(() => setDue(true), ms);
+    return () => clearTimeout(timer);
+  }, [active, ms]);
+  return active && due;
 }
 
 interface PlaybackScreenProps {
@@ -241,14 +120,6 @@ interface PlaybackScreenProps {
   onNavigate: (route: Route) => void;
 }
 
-const timeReadout: CSSProperties = {
-  fontVariantNumeric: "tabular-nums",
-  fontSize: "var(--fs-small)",
-  color: "var(--sand-dim)",
-  minWidth: 52,
-  textAlign: "center",
-};
-
 export function PlaybackScreen({
   source,
   contentId,
@@ -259,492 +130,986 @@ export function PlaybackScreen({
   next,
   onNavigate,
 }: PlaybackScreenProps) {
-  // Live streams (IPTV channels) have no fixed duration: no seek bar, no resume,
-  // and continue-watching must not record a channel as "in progress".
-  const isLive = source.kind === "live";
+  const playback = usePlayback({ source, contentId, type, title, poster });
+  const { isLive, status, positionSec, durationSec, failed, volume, muted } =
+    playback;
 
-  const playerRef = useRef<Html5VideoPlayerAdapter | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [status, setStatus] = useState<PlayerState["status"]>("loading");
-  const [position, setPosition] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  // True while hls.js recovers from a transient live-stream error.
-  const [reconnecting, setReconnecting] = useState(false);
-  const [volume, setVolume] = useState(() => readVolume().volume);
-  const [muted, setMuted] = useState(() => readVolume().muted);
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [subtitleTracks, setSubtitleTracks] = useState<TrackInfo[]>([]);
-  const [audioTracks, setAudioTracks] = useState<TrackInfo[]>([]);
-  const [activeSubtitle, setActiveSubtitle] = useState<string | null>(null);
-  const [activeAudio, setActiveAudio] = useState<string | undefined>();
-  const [menu, setMenu] = useState<"subtitles" | "audio" | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const rootRef = useRef<HTMLElement | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
+  const [input, setInput] = useState<"keys" | "pointer">(() =>
+    isTouchFirst() ? "pointer" : "keys",
+  );
+  const [isFullscreen, setIsFullscreen] = useState(() => isPageFullscreen());
+  const [touchFirst] = useState(isTouchFirst);
+  const [resumeDismissed, setResumeDismissed] = useState(false);
 
-  // Addon subtitle files for this title (VOD only), handed to the player.
-  const addonSubtitles = useSubtitles(contentId, type, !isLive);
-  const externalSubtitles = useMemo(
-    () => toExternal(addonSubtitles),
-    [addonSubtitles],
+  const isPlaying = status === "playing" || status === "buffering";
+  const isEnded = status === "ended" && !failed;
+  const showCard = failed || isEnded;
+  const seekable =
+    !isLive && Number.isFinite(durationSec) && durationSec > 0 && !failed;
+  const homeFocusKey = isLive ? PLAY_FOCUS_KEY : TIMELINE_FOCUS_KEY;
+
+  const seeker = useSeeker(
+    positionSec,
+    seekable ? durationSec : 0,
+    playback.seek,
+  );
+  const { visible, reveal, hide } = useControlsVisibility(
+    !isPlaying || failed || menu !== null || seeker.targetSec !== null,
   );
 
-  // Continue-watching: record progress on timeupdate (throttled) + on
-  // pause/ended/unmount (flush); resume from the saved position once loaded.
-  const { resumePositionSec, record, flush } = useWatchProgress({
-    id: contentId,
-    type,
-    name: title,
-    poster,
-  });
-  const recordRef = useRef(record);
-  recordRef.current = record;
-  const flushRef = useRef(flush);
-  flushRef.current = flush;
-  const positionRef = useRef(0);
-  const durationRef = useRef(0);
-  const resumedRef = useRef(false);
-
-  const goBack = useCallback(() => onNavigate(back), [onNavigate, back]);
-
-  // Own the player for the screen's lifetime: create → mount element → load →
-  // play; unsubscribe + destroy on unmount. Keyed on the source so a different
-  // source (e.g. next episode) rebuilds cleanly.
+  // The bar goes away with a failed source, and a drag on it goes unfinished.
+  const { cancel: cancelSeek } = seeker;
   useEffect(() => {
-    const player = new Html5VideoPlayerAdapter();
-    playerRef.current = player;
-    const element = player.element;
-    element.controls = false;
-    element.style.width = "100%";
-    element.style.height = "100%";
-    element.style.objectFit = "contain";
-    element.style.background = "#000";
-    const saved = readVolume();
-    element.volume = saved.volume;
-    element.muted = saved.muted;
-    containerRef.current?.appendChild(element);
+    if (failed) cancelSeek();
+  }, [failed, cancelSeek]);
 
-    // The muted-autoplay fallback flips `muted` behind our back; follow it.
-    const onVolume = (): void => {
-      setVolume(element.volume);
-      setMuted(element.muted);
-    };
-    element.addEventListener("volumechange", onVolume);
+  const showFlash = useCallback(
+    (icon: IconName, text?: string) =>
+      setFlash((f) => ({ id: (f?.id ?? 0) + 1, icon, text })),
+    [],
+  );
 
-    const trackPosition = (positionSec?: number): void => {
-      if (positionSec !== undefined) {
-        positionRef.current = positionSec;
-        setPosition(positionSec);
-      }
-    };
+  // ---- Actions -----------------------------------------------------------
 
-    const live = source.kind === "live";
+  const { togglePlay: toggle, setVolume, pickSubtitle } = playback;
+  const togglePlay = useCallback(() => {
+    if (failed) return;
+    showFlash(toggle() ? "play" : "pause");
+  }, [failed, toggle, showFlash]);
 
-    const unsubscribe = [
-      player.on("statuschange", (p) => {
-        if (p.status !== undefined) setStatus(p.status);
-        if (p.durationSec !== undefined) {
-          durationRef.current = p.durationSec;
-          setDuration(p.durationSec);
-        }
-        trackPosition(p.positionSec);
-        if (p.status === "playing") {
-          setReconnecting(false);
-        }
-        if (!live && p.status === "paused") {
-          flushRef.current(positionRef.current, durationRef.current);
-        }
-      }),
-      player.on("timeupdate", (p) => {
-        trackPosition(p.positionSec);
-        if (!live) {
-          recordRef.current(positionRef.current, durationRef.current);
-        }
-      }),
-      player.on("reconnecting", () => setReconnecting(true)),
-      player.on("tracks", (p) => {
-        if (p.subtitleTracks !== undefined) setSubtitleTracks(p.subtitleTracks);
-        if (p.audioTracks !== undefined) setAudioTracks(p.audioTracks);
-        if (p.activeSubtitleTrackId !== undefined) {
-          setActiveSubtitle(p.activeSubtitleTrackId);
-        }
-        if (p.activeAudioTrackId !== undefined) {
-          setActiveAudio(p.activeAudioTrackId);
-        }
-      }),
-      player.on("ended", () => {
-        setStatus("ended");
-        if (!live) {
-          flushRef.current(durationRef.current, durationRef.current);
-        }
-      }),
-      player.on("error", (p) => {
-        if (p.error?.code === "SUBTITLE_LOAD") {
-          setNotice(labels.subtitleLoadError);
-        }
-        if (p.error?.fatal === true) {
-          if (import.meta.env.DEV) {
-            console.warn("[playback] fatal", p.error?.code, p.error?.message, {
-              url: source.url,
-              kind: source.kind,
-            });
-          }
-          setError(labels.playbackError);
-        }
-      }),
-    ];
+  const { nudge } = seeker;
+  const skip = useCallback(
+    (direction: -1 | 1) => {
+      if (!seekable) return;
+      nudge(direction * SKIP_SEC);
+      showFlash(direction < 0 ? "back10" : "forward10");
+    },
+    [seekable, nudge, showFlash],
+  );
 
-    void player
-      .load(source)
-      .then(() => player.play())
-      .catch(() => setError(labels.playbackError));
-
-    return () => {
-      for (const dispose of unsubscribe) {
-        dispose();
-      }
-      element.removeEventListener("volumechange", onVolume);
-      if (!live) {
-        flushRef.current(positionRef.current, durationRef.current);
-      }
-      player.destroy();
-      // Take the element out too, or a remount (StrictMode, a new source)
-      // leaves a dead <video> stacked beside the live one.
-      element.remove();
-      playerRef.current = null;
-    };
-  }, [source]);
-
-  // Resume once both the saved position and the media duration are known; seek a
-  // single time so it doesn't fight the user scrubbing.
-  useEffect(() => {
-    if (
-      !isLive &&
-      !resumedRef.current &&
-      resumePositionSec > 0 &&
-      duration > 0 &&
-      resumePositionSec < duration
-    ) {
-      playerRef.current?.seek(resumePositionSec);
-      positionRef.current = resumePositionSec;
-      setPosition(resumePositionSec);
-      resumedRef.current = true;
-    }
-  }, [resumePositionSec, duration, isLive]);
-
-  // Hand addon subtitles to the player as they arrive (it fetches on pick).
-  useEffect(() => {
-    if (externalSubtitles.length > 0) {
-      playerRef.current?.addExternalSubtitles(externalSubtitles);
-    }
-  }, [externalSubtitles, source]);
-
-  const applyVolume = useCallback((nextVolume: number, nextMuted: boolean) => {
-    const element = playerRef.current?.element;
-    if (element !== undefined) {
-      element.volume = nextVolume;
-      element.muted = nextMuted;
-    }
-    setVolume(nextVolume);
-    setMuted(nextMuted);
-    writeVolume(nextVolume, nextMuted);
-  }, []);
+  const changeVolume = useCallback(
+    (delta: number) => {
+      const level =
+        Math.round(Math.min(1, Math.max(0, volume + delta)) * 100) / 100;
+      const stayMuted = muted && delta < 0; // only turning it up unmutes
+      setVolume(level, stayMuted);
+      showFlash(
+        stayMuted || level === 0 ? "muted" : "volume",
+        `${Math.round(level * 100)}%`,
+      );
+    },
+    [muted, volume, setVolume, showFlash],
+  );
 
   const toggleMute = useCallback(() => {
     // Unmuting at zero volume would stay silent: bring it back up.
-    const nextMuted = !muted;
-    applyVolume(!nextMuted && volume === 0 ? 0.5 : volume, nextMuted);
-  }, [applyVolume, muted, volume]);
+    if (muted || volume === 0) setVolume(volume === 0 ? 0.5 : volume);
+    else setVolume(volume, true);
+  }, [muted, volume, setVolume]);
 
   useEffect(() => {
-    const onChange = () =>
-      setIsFullscreen(document.fullscreenElement === rootRef.current);
+    const onChange = () => setIsFullscreen(isPageFullscreen());
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
+  // The whole page goes full screen, not the player, so it survives the trip
+  // through the source picker to the next episode.
   const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement !== null) {
-      void document.exitFullscreen?.().catch(() => {});
-    } else {
-      void rootRef.current?.requestFullscreen?.().catch(() => {});
-    }
-  }, []);
-
-  const pickSubtitle = useCallback((id: string | null) => {
-    setNotice(null);
-    playerRef.current?.selectSubtitle(id);
-    setMenu(null);
-  }, []);
-
-  const pickAudio = useCallback((id: string | null) => {
-    if (id !== null) playerRef.current?.selectAudioTrack(id);
-    setMenu(null);
-  }, []);
-
-  const closeMenu = useCallback(() => {
-    setMenu(null);
-    void setFocus(PLAYPAUSE_FOCUS_KEY);
-  }, []);
-
-  const togglePlay = useCallback(() => {
-    const player = playerRef.current;
-    if (player === null) {
+    if (isPageFullscreen()) {
+      leaveFullscreen();
       return;
     }
-    if (status === "playing") {
-      player.pause();
-    } else {
-      player.play();
+    const page = document.documentElement;
+    if (typeof page.requestFullscreen === "function") {
+      void page.requestFullscreen().catch(() => {});
+      return;
     }
-  }, [status]);
+    // iPhone Safari can only do this for the <video> itself.
+    const video = playback.containerRef.current?.querySelector("video") as
+      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+      | null
+      | undefined;
+    video?.webkitEnterFullscreen?.();
+  }, [playback.containerRef]);
 
-  const onSeek = useCallback((value: number) => {
-    playerRef.current?.seek(value);
-    setPosition(value);
-  }, []);
+  const goBack = useCallback(() => {
+    leaveFullscreen();
+    onNavigate(back);
+  }, [onNavigate, back]);
 
-  // Keyboard shortcuts. Arrows/Enter stay with spatial nav; these keys are
-  // unmapped there. Ignored while typing.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (isEditableTarget(event.target) || event.ctrlKey || event.metaKey) {
-        return;
-      }
-      const key = event.key.toLowerCase();
-      if (key === " " || key === "k") {
-        event.preventDefault(); // stop a focused button also "clicking"
-        togglePlay();
-      } else if (key === "m") {
-        toggleMute();
-      } else if (key === "f") {
-        toggleFullscreen();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [togglePlay, toggleMute, toggleFullscreen]);
-
-  // Back closes an open menu before it leaves the player.
-  const backOrCloseMenu = useCallback(() => {
-    if (menu !== null) closeMenu();
-    else goBack();
-  }, [menu, closeMenu, goBack]);
-
-  const seekBar = useFocusable<object, HTMLInputElement>({
-    onFocus: () => seekBar.ref.current?.focus(),
-  });
-  const volumeBar = useFocusable<object, HTMLInputElement>({
-    onFocus: () => volumeBar.ref.current?.focus(),
-  });
-  const { ref, focusKey } = useFocusable<object, HTMLElement>({
-    focusKey: SCREEN_FOCUS_KEY,
-    saveLastFocusedChild: true,
-  });
-
-  useBackHandler(backOrCloseMenu);
-
-  useEffect(() => {
-    void setFocus(PLAYPAUSE_FOCUS_KEY);
-  }, []);
-
-  const showNext =
-    next !== undefined &&
-    !isLive &&
-    (status === "ended" ||
-      (duration > 0 && duration - position <= NEXT_EPISODE_LEAD_SEC));
   const goNext = useCallback(() => {
     if (next !== undefined) onNavigate(next);
   }, [next, onNavigate]);
 
-  const isPlaying = status === "playing";
-  const seekable = Number.isFinite(duration) && duration > 0;
+  // The detail screen opens its source picker for the same movie or episode.
+  const chooseSource = useCallback(
+    () =>
+      onNavigate(
+        back.screen === "detail" ? { ...back, autoPlay: contentId } : back,
+      ),
+    [onNavigate, back, contentId],
+  );
+
+  const closeMenu = useCallback(() => {
+    if (menu !== null) {
+      // A mouse leaves no focus behind: the arrow keys go back to skipping.
+      void setFocus(input === "keys" ? MENU_BUTTON_KEY[menu] : homeFocusKey);
+    }
+    setMenu(null);
+  }, [menu, input, homeFocusKey]);
+  const toggleMenu = (which: Menu): void => {
+    if (menu === which) closeMenu();
+    else setMenu(which);
+  };
+
+  const { subtitleTracks, activeSubtitle } = playback;
+  // A channel usually has neither; anything else may still get subtitles.
+  const hasTracksMenu =
+    !isLive || subtitleTracks.length > 0 || playback.audioTracks.length > 1;
+  const toggleSubtitles = useCallback(() => {
+    if (showCard || !hasTracksMenu) return; // nothing is playing, and a menu would cover the card
+    if (activeSubtitle !== null) {
+      pickSubtitle(null);
+      showFlash("subtitles", labels.subtitlesOff);
+      return;
+    }
+    const preferred = readSubtitlePreference().language;
+    const groups = groupSubtitles(
+      subtitleTracks,
+      preferred,
+      navigator.language,
+    );
+    const group = groups.find((g) => g.code === preferred);
+    if (group !== undefined) {
+      pickSubtitle(group.tracks[0]!);
+      showFlash("subtitles", group.name);
+    } else {
+      setMenu("tracks"); // no language known yet: let them choose
+    }
+  }, [
+    showCard,
+    hasTracksMenu,
+    activeSubtitle,
+    subtitleTracks,
+    pickSubtitle,
+    showFlash,
+  ]);
+
+  // Back closes an open menu before it leaves the player.
+  useBackHandler(menu !== null ? closeMenu : goBack);
+
+  // ---- Focus -------------------------------------------------------------
+
+  const { ref, focusKey } = useFocusable<object, HTMLElement>({
+    focusKey: SCREEN_FOCUS_KEY,
+    saveLastFocusedChild: true,
+    // Where focus lands when the focused control goes away (a note timing out).
+    preferredChildFocusKey: homeFocusKey,
+  });
+
+  // Focus rests on the timeline: at the start, and whenever the controls leave,
+  // so the arrow keys always begin from the same place.
+  useEffect(() => {
+    // The card replaces an open menu, or Back would close one nobody can see.
+    if (showCard) setMenu(null);
+    void setFocus(showCard ? CARD_FOCUS_KEY : homeFocusKey);
+  }, [showCard, homeFocusKey]);
+  useEffect(() => {
+    if (!visible) void setFocus(homeFocusKey);
+  }, [visible, homeFocusKey]);
+
+  // ---- Keyboard ----------------------------------------------------------
+
+  // Whether the controls were showing when the current key went down: the focus
+  // engine handles the key after this listener has already revealed them.
+  const wasVisible = useRef(visible);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      if (
+        isEditableTarget(event.target) ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        MODIFIER_KEYS.has(event.key)
+      ) {
+        return;
+      }
+      wasVisible.current = visibleRef.current;
+      setInput("keys");
+      reveal();
+      const shortcuts: Record<string, () => void> = {
+        " ": togglePlay,
+        k: togglePlay,
+        j: () => skip(-1),
+        l: () => skip(1),
+        m: toggleMute,
+        f: toggleFullscreen,
+        c: toggleSubtitles,
+        "-": () => changeVolume(-VOLUME_STEP),
+        "+": () => changeVolume(VOLUME_STEP),
+        "=": () => changeVolume(VOLUME_STEP),
+      };
+      // Space presses the control that has the focus, like any page.
+      const { target } = event;
+      if (
+        event.key === " " &&
+        target instanceof HTMLButtonElement &&
+        target.dataset["focused"] === "true"
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      const run = shortcuts[key];
+      if (run === undefined) return;
+      event.preventDefault();
+      // Holding a key repeats skips and volume, never a toggle.
+      if (!event.repeat || "jl-+=".includes(key)) run();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [
+    reveal,
+    togglePlay,
+    skip,
+    toggleMute,
+    toggleFullscreen,
+    toggleSubtitles,
+    changeVolume,
+  ]);
+
+  const onTimelineVertical = (direction: string): boolean => {
+    if (!wasVisible.current) return false; // that press only showed the controls
+    if (direction === "down" && !touchFirst) {
+      // Start at the left of the row; the engine would pick the button nearest
+      // the middle of this very wide bar.
+      void setFocus(PLAY_FOCUS_KEY);
+      return false;
+    }
+    if (direction === "up" && isSlow) {
+      void setFocus(SLOW_FOCUS_KEY); // the way out of a stall comes first
+      return false;
+    }
+    return true;
+  };
+
+  // ---- Mouse and touch on the picture --------------------------------------
+
+  const lastMouse = useRef<{ x: number; y: number } | null>(null);
+  const onPointerMove = (event: PointerEvent): void => {
+    if (event.pointerType !== "mouse") return;
+    // Browsers also send a move when the page changes under a still mouse.
+    const { clientX: x, clientY: y } = event;
+    const last = lastMouse.current;
+    lastMouse.current = { x, y };
+    if (last !== null && last.x === x && last.y === y) return;
+    setInput("pointer");
+    reveal();
+  };
+
+  const pointerType = useRef("mouse");
+  const lastTap = useRef<{ at: number; side: -1 | 0 | 1 } | null>(null);
+  const onPictureTap = (event: MouseEvent): void => {
+    setInput("pointer");
+    if (menu !== null) {
+      closeMenu();
+      return;
+    }
+    if (pointerType.current !== "touch") {
+      togglePlay();
+      return;
+    }
+    const third = event.clientX / window.innerWidth;
+    const side = third < 1 / 3 ? -1 : third > 2 / 3 ? 1 : 0;
+    const previous = lastTap.current;
+    lastTap.current = { at: event.timeStamp, side };
+    if (
+      side !== 0 &&
+      previous?.side === side &&
+      event.timeStamp - previous.at < DOUBLE_TAP_MS
+    ) {
+      reveal();
+      skip(side);
+    } else if (visible) {
+      hide();
+    } else {
+      reveal();
+    }
+  };
+
+  // ---- Notes that come and go ----------------------------------------------
+
+  const nearEnd =
+    seekable && !isEnded && durationSec - positionSec <= NEXT_EPISODE_LEAD_SEC;
+  const showNext = next !== undefined && nearEnd;
+  const showResumed =
+    useBriefly(playback.resumedAt !== null, NOTE_MS) && !resumeDismissed;
+  const showSubtitleFailure = useBriefly(playback.subtitleFailed, NOTE_MS);
+  const isBusy =
+    !failed &&
+    (status === "loading" || status === "buffering" || playback.reconnecting);
+  const showSpinner = useDelayed(isBusy, SPINNER_DELAY_MS);
+  const isSlow = useDelayed(isBusy && !isLive, SLOW_SOURCE_MS);
+
+  const volumeIcon: IconName = muted || volume === 0 ? "muted" : "volume";
+  const playLabel = isPlaying ? labels.pause : labels.play;
+  const shownTitle = title ?? source.title;
+
+  const playButton = (size: number) => (
+    <ControlButton
+      icon={isPlaying ? "pause" : "play"}
+      label={playLabel}
+      hint={labels.spaceKey}
+      focusKey={PLAY_FOCUS_KEY}
+      size={size}
+      onPress={togglePlay}
+    />
+  );
+  const transport = (big: boolean) => (
+    <>
+      {big && seekable && (
+        <ControlButton
+          icon="back10"
+          label={labels.skipBack}
+          size={64}
+          onPress={() => skip(-1)}
+        />
+      )}
+      {playButton(big ? 84 : 52)}
+      {!big && seekable && (
+        <ControlButton
+          icon="back10"
+          label={labels.skipBack}
+          hint="←"
+          onPress={() => skip(-1)}
+        />
+      )}
+      {seekable && (
+        <ControlButton
+          icon="forward10"
+          label={labels.skipForward}
+          hint="→"
+          size={big ? 64 : undefined}
+          onPress={() => skip(1)}
+        />
+      )}
+    </>
+  );
 
   return (
     <FocusContext.Provider value={focusKey}>
       <main
-        ref={(node) => {
-          // Shared by the focus engine and the full-screen target.
-          (ref as { current: HTMLElement | null }).current = node;
-          rootRef.current = node;
+        ref={ref}
+        className="reef-player"
+        data-controls={visible}
+        data-input={input}
+        onPointerMove={onPointerMove}
+        onPointerDownCapture={(event) => {
+          pointerType.current = event.pointerType;
+          setInput("pointer");
         }}
-        style={{
-          minHeight: "100%",
-          display: "flex",
-          flexDirection: "column",
-          background: "#000",
+        onClickCapture={(event) => {
+          // Using a control keeps the controls up, even from a still mouse.
+          // The picture decides for itself (a tap there can hide them).
+          const onPicture =
+            event.target instanceof Element &&
+            event.target.closest("[data-player-picture]") !== null;
+          if (!onPicture) reveal();
         }}
       >
-        <header
+        <div ref={playback.containerRef} />
+
+        {/* The picture as a click target. Keys and assistive tech use the
+            labelled controls, which do the same things. */}
+        <div
+          data-player-picture
+          aria-hidden
+          onClick={onPictureTap}
+          onDoubleClick={() => {
+            if (pointerType.current !== "touch") toggleFullscreen();
+          }}
           style={{
             position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            zIndex: 2,
+            inset: 0,
+            background: showCard ? "var(--scrim)" : undefined,
+          }}
+        />
+
+        <header
+          className="reef-player-chrome"
+          style={{
+            position: "absolute",
+            inset: "0 0 auto",
             display: "flex",
             gap: "1rem",
             alignItems: "center",
-            padding: "1rem",
-            background: "linear-gradient(180deg, rgba(0,0,0,0.6), transparent)",
+            padding: "1.25rem 1.25rem 3rem",
+            background: "linear-gradient(180deg, rgba(0,0,0,0.7), transparent)",
           }}
         >
           <BackButton onBack={goBack} focusKey={BACK_FOCUS_KEY} />
-          {(title ?? source.title) !== undefined && (
-            <h1 style={{ fontSize: "var(--fs-h2)", fontWeight: 700 }}>
-              {title ?? source.title}
+          {shownTitle !== undefined && (
+            <h1
+              style={{
+                fontSize: "var(--fs-h2)",
+                fontWeight: 700,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {shownTitle}
             </h1>
           )}
           {isLive && <Badge tone="live">{labels.live}</Badge>}
         </header>
 
-        <div
-          ref={containerRef}
-          style={{ flex: 1, minHeight: 0, display: "flex" }}
-        />
-
-        <div
-          style={{
-            padding: "1rem 1.25rem 1.5rem",
-            background: "linear-gradient(0deg, rgba(0,0,0,0.75), transparent)",
-          }}
-        >
-          {error !== null ? (
-            <Callout tone="error" role="alert" style={{ margin: 0 }}>
-              {error}
-            </Callout>
-          ) : (
+        <Centre>
+          {showCard ? (
+            <Card
+              failed={failed}
+              onRetry={playback.retry}
+              onChooseSource={chooseSource}
+              onNext={next !== undefined ? goNext : undefined}
+              onReplay={() => playback.seek(0)}
+            />
+          ) : showSpinner ? (
             <div
               style={{
                 display: "flex",
-                gap: "0.75rem",
+                flexDirection: "column",
                 alignItems: "center",
-                flexWrap: "wrap",
+                gap: "0.75rem",
               }}
             >
-              <ControlButton
-                primary
-                focusKey={PLAYPAUSE_FOCUS_KEY}
-                label={isPlaying ? labels.pause : labels.play}
-                onPress={togglePlay}
-              >
-                {isPlaying ? "❚❚" : "▶"}
-              </ControlButton>
-              <span style={timeReadout}>{formatTime(position)}</span>
-              <input
-                ref={seekBar.ref}
-                className="reef-seek"
-                type="range"
-                min={0}
-                max={seekable ? duration : 0}
-                step={1}
-                value={Math.min(position, seekable ? duration : 0)}
-                data-focused={seekBar.focused}
-                disabled={!seekable}
-                onChange={(e) => onSeek(Number(e.target.value))}
-                style={{ flex: "1 1 240px" }}
-                aria-label={labels.seek}
-              />
-              <span style={timeReadout}>
-                {seekable ? formatTime(duration) : "--:--"}
+              <Spinner size={56} />
+              <span role="status">
+                {playback.reconnecting
+                  ? labels.reconnecting
+                  : isSlow
+                    ? labels.playbackSlow
+                    : labels.playbackLoading}
               </span>
-              <ControlButton
-                label={muted ? labels.unmute : labels.mute}
-                pressed={muted}
-                onPress={toggleMute}
-              >
-                {muted || volume === 0 ? "🔇" : "🔊"}
-              </ControlButton>
-              <input
-                ref={volumeBar.ref}
-                className="reef-seek"
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={muted ? 0 : volume}
-                data-focused={volumeBar.focused}
-                onChange={(e) => {
-                  const v = Number(e.target.value);
-                  applyVolume(v, v === 0);
-                }}
-                style={{ width: 96 }}
-                aria-label={labels.volume}
-              />
-              {subtitleTracks.length > 0 && (
-                <ControlButton
-                  label={labels.subtitles}
-                  pressed={activeSubtitle !== null}
-                  onPress={() =>
-                    setMenu((m) => (m === "subtitles" ? null : "subtitles"))
-                  }
+              {isSlow && (
+                <Button
+                  focusKey={SLOW_FOCUS_KEY}
+                  variant="subtle"
+                  style={{ pointerEvents: "auto" }}
+                  onPress={chooseSource}
                 >
-                  CC
-                </ControlButton>
-              )}
-              {audioTracks.length > 1 && (
-                <ControlButton
-                  label={labels.audioTrack}
-                  onPress={() =>
-                    setMenu((m) => (m === "audio" ? null : "audio"))
-                  }
-                >
-                  ♪
-                </ControlButton>
-              )}
-              <ControlButton
-                label={isFullscreen ? labels.exitFullscreen : labels.fullscreen}
-                pressed={isFullscreen}
-                onPress={toggleFullscreen}
-              >
-                {isFullscreen ? "⤡" : "⤢"}
-              </ControlButton>
-              {showNext && (
-                <Button size="sm" onPress={goNext} data-next-episode>
-                  {labels.nextEpisode} ▸
+                  {labels.chooseAnotherSource}
                 </Button>
               )}
             </div>
+          ) : touchFirst && status !== "loading" ? (
+            <div
+              className="reef-player-chrome"
+              style={{ display: "flex", alignItems: "center", gap: "2rem" }}
+            >
+              {transport(true)}
+            </div>
+          ) : (
+            flash !== null && (
+              <div
+                key={flash.id}
+                aria-hidden
+                className="reef-player-flash"
+                style={{
+                  minWidth: 88,
+                  height: 88,
+                  padding: "0 1.4rem",
+                  borderRadius: "var(--r-pill)",
+                  background: "rgba(0, 0, 0, 0.55)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  gap: "0.6rem",
+                  fontSize: "var(--fs-h2)",
+                  fontWeight: 600,
+                }}
+              >
+                <Icon name={flash.icon} size={44} />
+                {flash.text}
+              </div>
+            )
           )}
+        </Centre>
 
-          {notice !== null && error === null && (
-            <Callout tone="status" role="status" style={{ marginBottom: 0 }}>
-              {notice}
-            </Callout>
-          )}
-          {status === "loading" && error === null && (
-            <Callout tone="status" role="status" style={{ marginBottom: 0 }}>
-              {labels.playbackLoading}
-            </Callout>
-          )}
-          {reconnecting && error === null && (
-            <Callout tone="status" role="status" style={{ marginBottom: 0 }}>
-              {labels.reconnecting}
-            </Callout>
-          )}
-        </div>
-        {menu === "subtitles" && (
-          <TrackMenu
-            title={labels.subtitles}
-            options={[
-              { id: null, label: labels.subtitlesOff },
-              ...subtitleTracks.map((t) => ({ id: t.id, label: t.label })),
-            ]}
-            activeId={activeSubtitle}
-            onPick={pickSubtitle}
-            onClose={closeMenu}
-          />
+        {/* Notes sit above the bar and drop down when it leaves. */}
+        {!showCard && menu === null && (
+          <div
+            style={{
+              position: "absolute",
+              left: "1.25rem",
+              right: "1.25rem",
+              bottom: visible ? "7.25rem" : "1.5rem",
+              transition: "bottom 180ms ease",
+              // Above the bar, whose transparent top edge reaches over them.
+              zIndex: 1,
+              pointerEvents: "none",
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "space-between",
+              gap: "0.75rem",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "flex-start",
+                gap: "0.5rem",
+              }}
+            >
+              {playback.silenced && (
+                <Button
+                  size="sm"
+                  variant="subtle"
+                  style={{ pointerEvents: "auto" }}
+                  onPress={() => setVolume(volume === 0 ? 0.5 : volume)}
+                >
+                  <Icon name="muted" size={18} />
+                  {labels.soundOff}
+                </Button>
+              )}
+              {showSubtitleFailure && (
+                <span role="status" className="reef-player-note">
+                  {labels.subtitleLoadError}
+                </span>
+              )}
+              {showResumed && (
+                <span role="status" className="reef-player-note">
+                  {`${labels.resumedAt} ${formatTime(playback.resumedAt ?? 0)}`}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onPress={() => {
+                      seeker.cancel();
+                      playback.seek(0);
+                      setResumeDismissed(true);
+                    }}
+                  >
+                    {labels.startOver}
+                  </Button>
+                </span>
+              )}
+            </div>
+            {showNext && (
+              <Button
+                onPress={goNext}
+                data-next-episode
+                style={{ pointerEvents: "auto", boxShadow: "var(--shadow)" }}
+              >
+                {labels.nextEpisode}
+                <Icon name="next" size={18} />
+              </Button>
+            )}
+          </div>
         )}
-        {menu === "audio" && (
-          <TrackMenu
-            title={labels.audioTrack}
-            options={audioTracks.map((t) => ({ id: t.id, label: t.label }))}
-            activeId={activeAudio}
-            onPick={pickAudio}
-            onClose={closeMenu}
-          />
+
+        {!failed && (
+          <div
+            className="reef-player-chrome"
+            style={{
+              position: "absolute",
+              inset: "auto 0 0",
+              padding: "2.5rem 1.25rem 1rem",
+              background:
+                "linear-gradient(0deg, rgba(0,0,0,0.8), rgba(0,0,0,0.5) 55%, transparent)",
+            }}
+          >
+            {!isLive && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "0.9rem",
+                  fontSize: "var(--fs-small)",
+                  fontVariantNumeric: "tabular-nums",
+                }}
+              >
+                {/* As wide as it will ever get: a bar that shifted as the
+                    digits change would move under a drag. */}
+                <span
+                  style={{
+                    minWidth: `${formatTime(durationSec).length}ch`,
+                    textAlign: "right",
+                  }}
+                >
+                  {formatTime(seeker.shownSec)}
+                </span>
+                <div style={{ flex: 1 }}>
+                  <Timeline
+                    focusKey={TIMELINE_FOCUS_KEY}
+                    durationSec={seekable ? durationSec : 0}
+                    bufferedSec={playback.bufferedSec}
+                    seeker={seeker}
+                    onTogglePlay={togglePlay}
+                    onVertical={onTimelineVertical}
+                  />
+                </div>
+                <span style={{ color: "var(--sand-dim)" }}>
+                  {seekable ? formatTime(durationSec) : "--:--"}
+                </span>
+              </div>
+            )}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.35rem",
+                marginTop: "0.25rem",
+              }}
+            >
+              {!touchFirst
+                ? transport(false)
+                : // The spinner takes the place of the centre buttons.
+                  showSpinner && playButton(52)}
+              <ControlButton
+                icon={volumeIcon}
+                label={muted ? labels.unmute : labels.mute}
+                hint="M"
+                onPress={toggleMute}
+              />
+              {/* Touch devices set volume in hardware. */}
+              {!touchFirst && (
+                <input
+                  className="reef-seek"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={VOLUME_STEP}
+                  value={muted ? 0 : volume}
+                  onChange={(event) => setVolume(Number(event.target.value))}
+                  onKeyDown={(event) => {
+                    // Reached with Tab; its arrows change the volume instead
+                    // of moving the focus.
+                    if (
+                      event.key === "ArrowLeft" ||
+                      event.key === "ArrowRight"
+                    ) {
+                      event.stopPropagation();
+                      changeVolume(
+                        event.key === "ArrowLeft" ? -VOLUME_STEP : VOLUME_STEP,
+                      );
+                    }
+                  }}
+                  // Leave the keyboard to the player after a mouse drag.
+                  onPointerUp={(event) => event.currentTarget.blur()}
+                  style={{
+                    width: 96,
+                    background: `linear-gradient(90deg, var(--sand) ${muted ? 0 : volume * 100}%, var(--surface-2) 0)`,
+                  }}
+                  aria-label={labels.volume}
+                />
+              )}
+              <span style={{ flex: 1 }} />
+              {next !== undefined && !showNext && !isEnded && (
+                <ControlButton
+                  icon="next"
+                  label={labels.nextEpisode}
+                  onPress={goNext}
+                />
+              )}
+              {!isEnded && hasTracksMenu && (
+                <ControlButton
+                  icon="subtitles"
+                  label={labels.subtitlesAndAudio}
+                  hint="C"
+                  focusKey={MENU_BUTTON_KEY.tracks}
+                  pressed={activeSubtitle !== null}
+                  expanded={menu === "tracks"}
+                  onPress={() => toggleMenu("tracks")}
+                />
+              )}
+              {!isLive && !isEnded && (
+                <ControlButton
+                  icon="speed"
+                  label={labels.playbackSpeed}
+                  value={playback.rate !== 1 ? `${playback.rate}×` : undefined}
+                  focusKey={MENU_BUTTON_KEY.speed}
+                  expanded={menu === "speed"}
+                  onPress={() => toggleMenu("speed")}
+                />
+              )}
+              <ControlButton
+                icon={isFullscreen ? "exitFullscreen" : "fullscreen"}
+                label={isFullscreen ? labels.exitFullscreen : labels.fullscreen}
+                hint="F"
+                alignEnd
+                onPress={toggleFullscreen}
+              />
+            </div>
+          </div>
+        )}
+
+        {menu === "tracks" && <TracksMenu playback={playback} />}
+        {menu === "speed" && (
+          <PlayerMenu title={labels.playbackSpeed}>
+            <MenuSection title={labels.playbackSpeed}>
+              {RATES.map((rate) => (
+                <MenuOption
+                  key={rate}
+                  id={`rate-${rate}`}
+                  label={rate === 1 ? labels.playbackSpeedNormal : `${rate}×`}
+                  selected={rate === playback.rate}
+                  onPick={() => playback.setRate(rate)}
+                />
+              ))}
+            </MenuSection>
+          </PlayerMenu>
         )}
       </main>
     </FocusContext.Provider>
+  );
+}
+
+/** Centres its child over the picture without blocking clicks around it. */
+function Centre({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        pointerEvents: "none",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** What to do now that the video has ended, or can't be played. */
+function Card({
+  failed,
+  onRetry,
+  onChooseSource,
+  onNext,
+  onReplay,
+}: {
+  failed: boolean;
+  onRetry: () => void;
+  onChooseSource: () => void;
+  onNext?: () => void;
+  onReplay: () => void;
+}) {
+  return (
+    <div
+      style={{
+        pointerEvents: "auto",
+        padding: "1rem",
+        textAlign: "center",
+      }}
+    >
+      {failed && (
+        <p role="alert" style={{ fontSize: "var(--fs-h2)", fontWeight: 600 }}>
+          {labels.playbackError}
+        </p>
+      )}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "center",
+          gap: "0.75rem",
+          marginTop: failed ? "1.25rem" : 0,
+        }}
+      >
+        {failed ? (
+          <>
+            <Button focusKey={CARD_FOCUS_KEY} onPress={onRetry}>
+              {labels.tryAgain}
+            </Button>
+            <Button variant="subtle" onPress={onChooseSource}>
+              {labels.chooseAnotherSource}
+            </Button>
+          </>
+        ) : (
+          <>
+            {onNext !== undefined && (
+              <Button focusKey={CARD_FOCUS_KEY} onPress={onNext}>
+                {labels.nextEpisode}
+                <Icon name="next" size={18} />
+              </Button>
+            )}
+            <Button
+              focusKey={onNext === undefined ? CARD_FOCUS_KEY : undefined}
+              variant={onNext === undefined ? "primary" : "subtle"}
+              onPress={onReplay}
+            >
+              <Icon name="replay" size={18} />
+              {labels.watchAgain}
+            </Button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Subtitles by language (then version), their timing, and audio tracks. */
+function TracksMenu({ playback }: { playback: Playback }) {
+  const { subtitleTracks, activeSubtitle, audioTracks, activeAudio } = playback;
+  // Fixed while the menu is open, so picking a language doesn't reorder it.
+  const [preferred] = useState(() => readSubtitlePreference().language);
+  const languages = useMemo(
+    () => groupSubtitles(subtitleTracks, preferred, navigator.language),
+    [subtitleTracks, preferred],
+  );
+  const active = subtitleTracks.find((t) => t.id === activeSubtitle);
+  const activeCode =
+    active !== undefined ? languageCode(active.lang ?? active.label) : null;
+
+  return (
+    <PlayerMenu title={labels.subtitlesAndAudio}>
+      {audioTracks.length > 1 && (
+        <MenuSection title={labels.audioTrack}>
+          {audioTracks.map((track) => (
+            <MenuOption
+              key={track.id}
+              id={`audio-${track.id}`}
+              label={track.label}
+              selected={track.id === activeAudio}
+              onPick={() => playback.pickAudio(track.id)}
+            />
+          ))}
+        </MenuSection>
+      )}
+      <MenuSection title={labels.subtitles}>
+        {playback.subtitleFailed && (
+          <p
+            role="alert"
+            style={{
+              padding: "0.2rem 0.75rem 0.5rem",
+              color: "var(--danger)",
+              fontSize: "var(--fs-small)",
+            }}
+          >
+            {labels.subtitleLoadError}
+          </p>
+        )}
+        {/* Always there, so a remote has somewhere to land before (or
+            without) any subtitles. */}
+        <MenuOption
+          id="subtitles-off"
+          label={labels.subtitlesOff}
+          selected={activeSubtitle === null}
+          onPick={() => playback.pickSubtitle(null)}
+        />
+        {languages.length === 0 && (
+          <p
+            role="status"
+            style={{
+              padding: "0.4rem 0.75rem 0.75rem",
+              color: "var(--sand-dim)",
+            }}
+          >
+            {playback.subtitlesLoading
+              ? labels.subtitlesLoading
+              : labels.subtitlesNone}
+          </p>
+        )}
+        {languages.map((language) => {
+          const isActive = language.code === activeCode;
+          const versions = language.tracks.length;
+          return (
+            <div key={language.code}>
+              <MenuOption
+                id={`subtitles-${language.code}`}
+                label={language.name}
+                detail={versions > 1 ? String(versions) : undefined}
+                selected={isActive}
+                onPick={() => {
+                  if (!isActive) playback.pickSubtitle(language.tracks[0]!);
+                }}
+              />
+              {isActive &&
+                versions > 1 &&
+                language.tracks.map((track, i) => (
+                  <MenuOption
+                    key={track.id}
+                    id={`subtitle-${track.id}`}
+                    indent
+                    label={`${labels.subtitleVersion} ${i + 1}`}
+                    selected={track.id === activeSubtitle}
+                    onPick={() => playback.pickSubtitle(track)}
+                  />
+                ))}
+            </div>
+          );
+        })}
+      </MenuSection>
+      {playback.subtitleDelay !== null && (
+        <DelayRow
+          delaySec={playback.subtitleDelay}
+          onChange={playback.setSubtitleDelay}
+        />
+      )}
+    </PlayerMenu>
+  );
+}
+
+function DelayRow({
+  delaySec,
+  onChange,
+}: {
+  delaySec: number;
+  onChange: (sec: number) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={labels.subtitleTiming}
+      // After the list, so it doesn't push the options as it appears, and
+      // pinned so a long list doesn't hide it.
+      style={{
+        position: "sticky",
+        bottom: "-0.5rem",
+        margin: "0 -0.5rem -0.5rem",
+        background: "var(--surface)",
+        borderTop: "1px solid var(--line)",
+        display: "flex",
+        alignItems: "center",
+        gap: "0.5rem",
+        padding: "0.7rem 1.25rem",
+        fontSize: "var(--fs-small)",
+      }}
+    >
+      <span style={{ flex: 1, color: "var(--sand-dim)" }}>
+        {labels.subtitleTiming}
+      </span>
+      <Button
+        size="sm"
+        variant="ghost"
+        onPress={() => onChange(delaySec - DELAY_STEP_SEC)}
+      >
+        {labels.subtitlesEarlier}
+      </Button>
+      <span
+        role="status"
+        style={{
+          minWidth: 48,
+          textAlign: "center",
+          fontVariantNumeric: "tabular-nums",
+        }}
+      >
+        {`${delaySec > 0 ? "+" : ""}${delaySec.toFixed(1)} s`}
+      </span>
+      <Button
+        size="sm"
+        variant="ghost"
+        onPress={() => onChange(delaySec + DELAY_STEP_SEC)}
+      >
+        {labels.subtitlesLater}
+      </Button>
+    </div>
   );
 }

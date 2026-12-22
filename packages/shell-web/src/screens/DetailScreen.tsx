@@ -17,6 +17,7 @@ import type {
 import { setFocus, useBackHandler } from "../focus";
 import { StreamPickerOverlay } from "../components/StreamPickerOverlay";
 import { Button, Callout, ListRow, Screen } from "../ui";
+import { leaveFullscreen } from "../fullscreen";
 import type { NavigationProps, Route } from "../navigation";
 
 const SCREEN_FOCUS_KEY = "DETAIL";
@@ -178,7 +179,10 @@ export function DetailScreen({
 
   const isDirectlyPlayable = type !== "series";
 
-  const goBack = () => onNavigate(back ?? { screen: "home" });
+  const goBack = () => {
+    leaveFullscreen(); // kept on by "Next episode"
+    onNavigate(back ?? { screen: "home" });
+  };
   useBackHandler(goBack);
 
   useEffect(() => {

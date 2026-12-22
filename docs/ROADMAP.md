@@ -53,6 +53,14 @@ rename, choose what each add-on is used for and which home rows it shows, change
 its link in place, check whether it responds, and undo a removal. The RN screen
 still has only add, on/off and remove; port the rest with the RN work.
 
+Also landed on web: **the player redesign** (2026-12-22,
+[ADR-0022](adr/ADR-0022-player-interaction-model.md)). The picture fills the
+window with controls that float over it and leave while it plays; arrow keys
+always skip; subtitles are picked by language, remembered, and can be re-timed;
+a source that fails or stalls offers another one. The interaction rules live in
+`shared-ui/src/player`; the RN player still has its old controls and picks them
+up with the RN work.
+
 Out of scope for this plan: PWA, TV packaging, Trakt, the torrent engine.
 
 **After the web plan:** the first real run of `shell-rn` on an Android device or
