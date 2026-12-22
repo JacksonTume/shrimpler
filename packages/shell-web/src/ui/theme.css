@@ -304,6 +304,8 @@ a {
   width: min(340px, calc(100vw - 2.5rem));
   max-height: calc(100vh - 11rem);
   overflow-y: auto;
+  /* Keep the focused option clear of the timing row pinned at the bottom. */
+  scroll-padding-bottom: 4rem;
   padding: 0.5rem;
   border-radius: var(--r-md);
   background: var(--surface);

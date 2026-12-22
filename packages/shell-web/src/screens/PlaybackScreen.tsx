@@ -159,6 +159,12 @@ export function PlaybackScreen({
     !isPlaying || failed || menu !== null || seeker.targetSec !== null,
   );
 
+  // The bar goes away with a failed source, and a drag on it goes unfinished.
+  const { cancel: cancelSeek } = seeker;
+  useEffect(() => {
+    if (failed) cancelSeek();
+  }, [failed, cancelSeek]);
+
   const showFlash = useCallback(
     (icon: IconName, text?: string) =>
       setFlash((f) => ({ id: (f?.id ?? 0) + 1, icon, text })),
@@ -186,12 +192,11 @@ export function PlaybackScreen({
   const changeVolume = useCallback(
     (delta: number) => {
       const level =
-        Math.round(
-          Math.min(1, Math.max(0, (muted ? 0 : volume) + delta)) * 100,
-        ) / 100;
-      setVolume(level);
+        Math.round(Math.min(1, Math.max(0, volume + delta)) * 100) / 100;
+      const stayMuted = muted && delta < 0; // only turning it up unmutes
+      setVolume(level, stayMuted);
       showFlash(
-        level === 0 ? "muted" : "volume",
+        stayMuted || level === 0 ? "muted" : "volume",
         `${Math.round(level * 100)}%`,
       );
     },
@@ -445,6 +450,16 @@ export function PlaybackScreen({
   const playLabel = isPlaying ? labels.pause : labels.play;
   const shownTitle = title ?? source.title;
 
+  const playButton = (size: number) => (
+    <ControlButton
+      icon={isPlaying ? "pause" : "play"}
+      label={playLabel}
+      hint={labels.spaceKey}
+      focusKey={PLAY_FOCUS_KEY}
+      size={size}
+      onPress={togglePlay}
+    />
+  );
   const transport = (big: boolean) => (
     <>
       {big && seekable && (
@@ -455,14 +470,7 @@ export function PlaybackScreen({
           onPress={() => skip(-1)}
         />
       )}
-      <ControlButton
-        icon={isPlaying ? "pause" : "play"}
-        label={playLabel}
-        hint={labels.spaceKey}
-        focusKey={PLAY_FOCUS_KEY}
-        size={big ? 84 : 52}
-        onPress={togglePlay}
-      />
+      {playButton(big ? 84 : 52)}
       {!big && seekable && (
         <ControlButton
           icon="back10"
@@ -740,7 +748,10 @@ export function PlaybackScreen({
                 marginTop: "0.25rem",
               }}
             >
-              {!touchFirst && transport(false)}
+              {!touchFirst
+                ? transport(false)
+                : // The spinner takes the place of the centre buttons.
+                  showSpinner && playButton(52)}
               <ControlButton
                 icon={volumeIcon}
                 label={muted ? labels.unmute : labels.mute}

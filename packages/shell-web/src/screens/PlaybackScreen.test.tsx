@@ -260,6 +260,19 @@ describe("PlaybackScreen controls", () => {
     );
   });
 
+  it("turns the volume up from where it was when muted", () => {
+    window.localStorage.setItem(
+      "shrimpler:player:volume",
+      JSON.stringify({ volume: 0.6, muted: true }),
+    );
+    renderPlayer(fakeCore());
+    const video = document.querySelector("video")!;
+    fireEvent.keyDown(window, { key: "-" });
+    expect([video.volume, video.muted]).toEqual([0.55, true]);
+    fireEvent.keyDown(window, { key: "+" });
+    expect([video.volume, video.muted]).toEqual([0.6, false]);
+  });
+
   it("offers to turn the sound on when the browser starts it muted", () => {
     const { video } = playableVideo();
     act(() => {
