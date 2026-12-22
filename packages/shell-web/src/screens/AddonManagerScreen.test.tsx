@@ -23,6 +23,7 @@ import {
   initFocusEngine,
   setFocus,
 } from "../focus";
+import { focusKeyFor } from "./addon-manager/AddonRow";
 import { AddonManagerScreen } from "./AddonManagerScreen";
 
 const ALPHA = "https://alpha.example/manifest.json";
@@ -187,11 +188,11 @@ describe("AddonManagerScreen", () => {
   });
 
   it("reorders, moving focus off an arrow that just got disabled", async () => {
-    await renderScreen([ALPHA, BETA]);
+    const { engine } = await renderScreen([ALPHA, BETA]);
     press(`${labels.moveUp}: Beta`);
     await waitFor(() => expect(rows()).toEqual([BETA, ALPHA]));
     await waitFor(() =>
-      expect(getCurrentFocusKey()).toBe(`ADDON_DOWN_${BETA}`),
+      expect(getCurrentFocusKey()).toBe(focusKeyFor("DOWN", engine.list()[0]!)),
     );
   });
 
@@ -243,12 +244,55 @@ describe("AddonManagerScreen", () => {
   });
 
   it("lets go of the text field when focus moves to a button", async () => {
-    await renderScreen([ALPHA]);
+    const { engine } = await renderScreen([ALPHA]);
     const field = screen.getByLabelText(labels.addonLink);
     await waitFor(() => expect(document.activeElement).toBe(field));
     // Otherwise Enter on that button would also submit the field's form.
-    await act(async () => void (await setFocus(`ADDON_EDIT_${ALPHA}`)));
+    await act(
+      async () => void (await setFocus(focusKeyFor("EDIT", engine.list()[0]!))),
+    );
     await waitFor(() => expect(document.activeElement).not.toBe(field));
+  });
+
+  it("keeps the row reachable by remote after its link changes", async () => {
+    const { engine } = await renderScreen([ALPHA, BETA]);
+    press(`${labels.addonEdit}: Alpha`);
+    fireEvent.change(screen.getByLabelText(labels.addonNewLink), {
+      target: { value: ALPHA_NEW },
+    });
+    press(labels.addonNewLinkSave);
+    await waitFor(() => expect(rows()).toEqual([ALPHA_NEW, BETA]));
+    fireEvent.keyDown(window, { key: "Escape" });
+    const edit = await screen.findByRole("button", {
+      name: `${labels.addonEdit}: Alpha`,
+    });
+    // The highlight itself, not just the key: a key no button registered
+    // would highlight nothing.
+    await waitFor(() => expect(edit.dataset["focused"]).toBe("true"));
+    press(`${labels.moveDown}: Alpha`);
+    await waitFor(() => expect(rows()).toEqual([BETA, ALPHA_NEW]));
+    await waitFor(() =>
+      expect(button(`${labels.moveUp}: Alpha`).dataset["focused"]).toBe("true"),
+    );
+    expect(engine.list()).toHaveLength(2);
+  });
+
+  it("follows a new manifest name in the Name field", async () => {
+    const { engine } = await renderScreen([ALPHA]);
+    press(`${labels.addonEdit}: Alpha`);
+    const original = MANIFESTS[ALPHA]!;
+    MANIFESTS[ALPHA] = { ...original, name: "Alpha Two" };
+    try {
+      press(labels.addonCheck);
+      await waitFor(() =>
+        expect(
+          screen.getByLabelText<HTMLInputElement>(labels.addonName).value,
+        ).toBe("Alpha Two"),
+      );
+    } finally {
+      MANIFESTS[ALPHA] = original;
+    }
+    expect(engine.list()[0]?.customName).toBeUndefined();
   });
 
   it("removes with undo", async () => {
@@ -261,7 +305,7 @@ describe("AddonManagerScreen", () => {
   });
 
   it("Back closes an open panel before leaving", async () => {
-    const { onNavigate } = await renderScreen([ALPHA]);
+    const { engine, onNavigate } = await renderScreen([ALPHA]);
     press(`${labels.addonEdit}: Alpha`);
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() =>
@@ -269,7 +313,7 @@ describe("AddonManagerScreen", () => {
     );
     expect(onNavigate).not.toHaveBeenCalled();
     await waitFor(() =>
-      expect(getCurrentFocusKey()).toBe(`ADDON_EDIT_${ALPHA}`),
+      expect(getCurrentFocusKey()).toBe(focusKeyFor("EDIT", engine.list()[0]!)),
     );
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onNavigate).toHaveBeenCalledWith({ screen: "home" });

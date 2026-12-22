@@ -19,10 +19,18 @@ import { setFocus } from "../../focus";
 import { Badge, Button, Callout, TextField } from "../../ui";
 import { openExternal } from "./open-external";
 
+/**
+ * Identifies a row for as long as it is on screen. Not the URL: that changes
+ * when the user updates the link, and the focus engine only reads a focus key
+ * when the button mounts.
+ */
+export const rowId = (addon: InstalledAddon): string =>
+  `${addon.addedAt}|${addon.manifest.id}`;
+
 export const focusKeyFor = (
   part: "UP" | "DOWN" | "EDIT",
-  manifestUrl: string,
-): string => `ADDON_${part}_${manifestUrl}`;
+  addon: InstalledAddon,
+): string => `ADDON_${part}_${rowId(addon)}`;
 
 function typeName(type: MediaType): string {
   const names: Partial<Record<string, string>> = labels.addonTypeNames;
@@ -205,7 +213,9 @@ function EditPanel({
 }) {
   const url = addon.manifestUrl;
   const { manifest } = addon;
-  const [name, setName] = useState(addonDisplayName(addon));
+  // Null until edited, so the field follows changes made elsewhere.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const name = nameDraft ?? addonDisplayName(addon);
   const [link, setLink] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [isUpdatingLink, setIsUpdatingLink] = useState(false);
@@ -226,7 +236,7 @@ function EditPanel({
     setIsUpdatingLink(false);
     if (result.ok) {
       setLink("");
-      setName(addonDisplayName(result.addon));
+      setNameDraft(null);
       onLinkChanged(result.addon.manifestUrl);
     } else {
       setLinkError(result.error);
@@ -284,14 +294,15 @@ function EditPanel({
       <FieldForm
         label={labels.addonName}
         value={name}
-        onChangeText={setName}
+        onChangeText={setNameDraft}
         placeholder={manifest.name}
         action={labels.addonNameSave}
         disabled={name.trim() === addonDisplayName(addon)}
         onSave={() => {
-          void manager.update(url, { customName: name });
           // A blank name goes back to the add-on's own.
-          setName(name.trim() === "" ? manifest.name : name.trim());
+          void manager
+            .update(url, { customName: name })
+            .then(() => setNameDraft(null));
         }}
       />
 
@@ -381,9 +392,9 @@ export function AddonRow({
     // An arrow is disabled once the add-on reaches that end; hand focus to the
     // other one so a remote isn't left on a dead button.
     if (next === 0) {
-      void setFocus(focusKeyFor("DOWN", url));
+      void setFocus(focusKeyFor("DOWN", addon));
     } else if (next === count - 1) {
-      void setFocus(focusKeyFor("UP", url));
+      void setFocus(focusKeyFor("UP", addon));
     }
   }
 
@@ -451,7 +462,7 @@ export function AddonRow({
           <Button
             size="sm"
             variant="ghost"
-            focusKey={focusKeyFor("UP", url)}
+            focusKey={focusKeyFor("UP", addon)}
             aria-label={`${labels.moveUp}: ${name}`}
             disabled={isFirst}
             onPress={() => void move(-1)}
@@ -461,7 +472,7 @@ export function AddonRow({
           <Button
             size="sm"
             variant="ghost"
-            focusKey={focusKeyFor("DOWN", url)}
+            focusKey={focusKeyFor("DOWN", addon)}
             aria-label={`${labels.moveDown}: ${name}`}
             disabled={isLast}
             onPress={() => void move(1)}
@@ -471,7 +482,7 @@ export function AddonRow({
           <Button
             size="sm"
             variant="ghost"
-            focusKey={focusKeyFor("EDIT", url)}
+            focusKey={focusKeyFor("EDIT", addon)}
             aria-expanded={isOpen}
             aria-label={`${isOpen ? labels.addonDone : labels.addonEdit}: ${name}`}
             onPress={() => onOpenChange(isOpen ? null : url)}

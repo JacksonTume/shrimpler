@@ -632,6 +632,7 @@ describe("link forms (ADR-0021)", () => {
     ["https://a.example/#/setup", "https://a.example/manifest.json"],
     ["https://a.example/configure?k=1", "https://a.example/manifest.json?k=1"],
     ["https://a.example/other.json?k=1", "https://a.example/other.json?k=1"],
+    ["https://a.example/manifest.json/", "https://a.example/manifest.json"],
     ["localhost:7000", "http://localhost:7000/manifest.json"],
     ["192.168.1.5:7000/", "http://192.168.1.5:7000/manifest.json"],
   ])("resolves %s", (input, expected) => {

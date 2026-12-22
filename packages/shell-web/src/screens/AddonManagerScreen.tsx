@@ -17,7 +17,7 @@ import { Button, Callout, Card, Screen, TextField } from "../ui";
 import type { NavigationProps } from "../navigation";
 import { isIptvEnabled } from "../features";
 import { AddAddonCard, LINK_FOCUS_KEY } from "./addon-manager/AddAddonCard";
-import { AddonRow, focusKeyFor } from "./addon-manager/AddonRow";
+import { AddonRow, focusKeyFor, rowId } from "./addon-manager/AddonRow";
 
 const SCREEN_FOCUS_KEY = "ADDONS";
 
@@ -250,16 +250,16 @@ export function AddonManagerScreen({
 
   // Back closes an open Edit panel first, then leaves the screen. An open
   // panel whose add-on was removed doesn't count.
-  const isPanelOpen = addons.some((addon) => addon.manifestUrl === openUrl);
+  const openAddon = addons.find((addon) => addon.manifestUrl === openUrl);
   const onBack = useCallback(() => {
-    if (isPanelOpen && openUrl !== null) {
+    if (openAddon !== undefined) {
       setOpenUrl(null);
       // Focus may be inside the panel that is about to go away.
-      void setFocus(focusKeyFor("EDIT", openUrl));
+      void setFocus(focusKeyFor("EDIT", openAddon));
     } else {
       onNavigate({ screen: "home" });
     }
-  }, [isPanelOpen, openUrl, onNavigate]);
+  }, [openAddon, onNavigate]);
   useBackHandler(onBack);
 
   useEffect(() => {
@@ -308,9 +308,7 @@ export function AddonManagerScreen({
             <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {addons.map((addon, index) => (
                 <AddonRow
-                  // addedAt, not the URL, so a row keeps its state when its
-                  // link is updated.
-                  key={`${addon.addedAt}|${addon.manifest.id}`}
+                  key={rowId(addon)}
                   addon={addon}
                   index={index}
                   count={addons.length}

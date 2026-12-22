@@ -91,7 +91,10 @@ export function resolveAddonLink(input: string): string {
       link = `https://${link}`;
     }
   }
-  const url = normalizeManifestUrl(link);
+  const url = normalizeManifestUrl(link).replace(
+    /(\.json)\/+(?=[?#]|$)/i,
+    "$1",
+  );
   if (/\s/.test(url)) {
     throw new AddonInstallError(`Not a single link: ${input}`, url, {
       reason: "invalid-link",
