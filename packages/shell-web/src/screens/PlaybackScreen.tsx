@@ -46,6 +46,7 @@ const BACK_FOCUS_KEY = "PLAYER_BACK";
 const TIMELINE_FOCUS_KEY = "PLAYER_TIMELINE";
 const PLAY_FOCUS_KEY = "PLAYER_PLAYPAUSE";
 const CARD_FOCUS_KEY = "PLAYER_CARD";
+const SLOW_FOCUS_KEY = "PLAYER_SLOW";
 const MENU_BUTTON_KEY = {
   tracks: "PLAYER_TRACKS",
   speed: "PLAYER_SPEED",
@@ -144,6 +145,7 @@ export function PlaybackScreen({
 
   const isPlaying = status === "playing" || status === "buffering";
   const isEnded = status === "ended" && !failed;
+  const showCard = failed || isEnded;
   const seekable =
     !isLive && Number.isFinite(durationSec) && durationSec > 0 && !failed;
   const homeFocusKey = isLive ? PLAY_FOCUS_KEY : TIMELINE_FOCUS_KEY;
@@ -247,9 +249,12 @@ export function PlaybackScreen({
   );
 
   const closeMenu = useCallback(() => {
-    if (menu !== null) void setFocus(MENU_BUTTON_KEY[menu]);
+    if (menu !== null) {
+      // A mouse leaves no focus behind: the arrow keys go back to skipping.
+      void setFocus(input === "keys" ? MENU_BUTTON_KEY[menu] : homeFocusKey);
+    }
     setMenu(null);
-  }, [menu]);
+  }, [menu, input, homeFocusKey]);
   const toggleMenu = (which: Menu): void => {
     if (menu === which) closeMenu();
     else setMenu(which);
@@ -257,6 +262,7 @@ export function PlaybackScreen({
 
   const { subtitleTracks, activeSubtitle } = playback;
   const toggleSubtitles = useCallback(() => {
+    if (showCard) return; // nothing is playing, and a menu would cover the card
     if (activeSubtitle !== null) {
       pickSubtitle(null);
       showFlash("subtitles", labels.subtitlesOff);
@@ -275,7 +281,7 @@ export function PlaybackScreen({
     } else {
       setMenu("tracks"); // no language known yet: let them choose
     }
-  }, [activeSubtitle, subtitleTracks, pickSubtitle, showFlash]);
+  }, [showCard, activeSubtitle, subtitleTracks, pickSubtitle, showFlash]);
 
   // Back closes an open menu before it leaves the player.
   useBackHandler(menu !== null ? closeMenu : goBack);
@@ -289,7 +295,6 @@ export function PlaybackScreen({
     preferredChildFocusKey: homeFocusKey,
   });
 
-  const showCard = failed || isEnded;
   // Focus rests on the timeline: at the start, and whenever the controls leave,
   // so the arrow keys always begin from the same place.
   useEffect(() => {
@@ -369,6 +374,10 @@ export function PlaybackScreen({
       // Start at the left of the row; the engine would pick the button nearest
       // the middle of this very wide bar.
       void setFocus(PLAY_FOCUS_KEY);
+      return false;
+    }
+    if (direction === "up" && isSlow) {
+      void setFocus(SLOW_FOCUS_KEY); // the way out of a stall comes first
       return false;
     }
     return true;
@@ -562,6 +571,7 @@ export function PlaybackScreen({
               </span>
               {isSlow && (
                 <Button
+                  focusKey={SLOW_FOCUS_KEY}
                   variant="subtle"
                   style={{ pointerEvents: "auto" }}
                   onPress={chooseSource}
@@ -948,6 +958,18 @@ function TracksMenu({ playback }: { playback: Playback }) {
         </MenuSection>
       )}
       <MenuSection title={labels.subtitles}>
+        {playback.subtitleFailed && (
+          <p
+            role="alert"
+            style={{
+              padding: "0.2rem 0.75rem 0.5rem",
+              color: "var(--danger)",
+              fontSize: "var(--fs-small)",
+            }}
+          >
+            {labels.subtitleLoadError}
+          </p>
+        )}
         {languages.length === 0 ? (
           <p
             style={{

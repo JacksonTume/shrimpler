@@ -8,8 +8,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 /** One press of a skip control. */
 export const SKIP_SEC = 10;
-/** Quiet time after the last skip before the player actually seeks. */
-export const SKIP_SETTLE_MS = 450;
+/**
+ * Quiet time after the last skip before the player actually seeks. Longer than
+ * the usual 500 ms before a held key starts repeating, so a hold is one seek.
+ */
+export const SKIP_SETTLE_MS = 600;
 
 /**
  * Seconds per step for the nth consecutive repeat of a held key (0 = the first

@@ -71,7 +71,7 @@ export function Button({
   style,
   ...rest
 }: ButtonProps) {
-  const { ref, focused } = useFocusable<object, HTMLButtonElement>({
+  const { ref, focused, focusSelf } = useFocusable<object, HTMLButtonElement>({
     focusKey,
     saveLastFocusedChild,
     onEnterPress: () => {
@@ -86,6 +86,8 @@ export function Button({
       type={type}
       data-focused={focused}
       disabled={disabled}
+      // Tab moves the spatial focus too, so Enter acts on what Tab reached.
+      onFocus={() => focusSelf()}
       onClick={onPress}
       style={{
         ...base,

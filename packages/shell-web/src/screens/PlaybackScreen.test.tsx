@@ -232,6 +232,34 @@ describe("PlaybackScreen controls", () => {
     expect(onNavigate).toHaveBeenCalledOnce();
   });
 
+  it("keeps the subtitles menu off the error card", async () => {
+    renderPlayer(
+      fakeCore([{ id: "1", lang: "en", url: "https://subs.example/1.srt" }]),
+    );
+    fireEvent(document.querySelector("video")!, new Event("error"));
+    await screen.findByRole("alert");
+    await settle();
+    fireEvent.keyDown(window, { key: "c" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("says in the menu when the picked subtitles can't be loaded", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new Error("CORS"))),
+    );
+    renderPlayer(
+      fakeCore([{ id: "1", lang: "en", url: "https://subs.example/1.srt" }]),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: /English/ }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      labels.subtitleLoadError,
+    );
+  });
+
   it("offers to turn the sound on when the browser starts it muted", () => {
     const { video } = playableVideo();
     act(() => {

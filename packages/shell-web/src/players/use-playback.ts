@@ -126,6 +126,8 @@ export function usePlayback({
   const restartAt = useRef(0);
   /** The user, or their remembered language, has settled the subtitles. */
   const subtitlesSettled = useRef(false);
+  /** The exact file to go back to after a retry, before any language match. */
+  const restoreSubtitle = useRef<string | null>(null);
 
   // Create → mount → load → play; torn down on unmount, a new source, or retry.
   useEffect(() => {
@@ -276,6 +278,15 @@ export function usePlayback({
   // Turn subtitles on by themselves in the language used last time.
   useEffect(() => {
     if (subtitlesSettled.current) return;
+    if (restoreSubtitle.current !== null) {
+      const id = restoreSubtitle.current;
+      if (subtitleTracks.some((t) => t.id === id)) {
+        subtitlesSettled.current = true;
+        restoreSubtitle.current = null;
+        playerRef.current?.selectSubtitle(id);
+      }
+      return;
+    }
     const { language, on } = readSubtitlePreference();
     if (!on || language === null) return;
     const match = subtitleTracks.find(
@@ -289,6 +300,7 @@ export function usePlayback({
 
   const pickSubtitle = useCallback((track: TrackInfo | null) => {
     subtitlesSettled.current = true;
+    restoreSubtitle.current = null;
     setSubtitleFailed(false);
     playerRef.current?.selectSubtitle(track?.id ?? null);
     writeSubtitlePreference({
@@ -356,8 +368,11 @@ export function usePlayback({
 
   const retry = useCallback(() => {
     if (positionRef.current > 0) restartAt.current = positionRef.current;
+    restoreSubtitle.current = activeSubtitle;
+    setSubtitleTracks([]); // the new player lists them again
+    setActiveSubtitle(null);
     setAttempt((n) => n + 1);
-  }, []);
+  }, [activeSubtitle]);
 
   return {
     containerRef,
