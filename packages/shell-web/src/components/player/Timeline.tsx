@@ -122,14 +122,14 @@ export function Timeline({
         <span
           style={{
             width: `${percent(bufferedSec)}%`,
-            background: "rgba(243, 235, 224, 0.28)",
+            background: "var(--sand-faint)",
           }}
         />
         {hoverSec !== null && (
           <span
             style={{
               width: `${percent(hoverSec)}%`,
-              background: "rgba(243, 235, 224, 0.2)",
+              background: "var(--line-strong)",
             }}
           />
         )}

@@ -116,8 +116,8 @@ export function usePlayback({
     poster,
   });
   // The player effect must not re-run (and reload) when these change.
-  const latest = useRef({ record, flush, rate });
-  latest.current = { record, flush, rate };
+  const latest = useRef({ record, flush, rate, delays });
+  latest.current = { record, flush, rate, delays };
   const positionRef = useRef(0);
   const durationRef = useRef(0);
   const wantsMuted = useRef(muted);
@@ -265,7 +265,12 @@ export function usePlayback({
     [addonSubtitles],
   );
   useEffect(() => {
-    if (files.length > 0) playerRef.current?.addExternalSubtitles(files);
+    const player = playerRef.current;
+    if (files.length > 0) player?.addExternalSubtitles(files);
+    // A retry has a new player: give it the shifts the menu still shows.
+    for (const [id, sec] of Object.entries(latest.current.delays)) {
+      player?.setSubtitleDelay(id, sec);
+    }
   }, [files, source, attempt]);
 
   // Turn subtitles on by themselves in the language used last time.

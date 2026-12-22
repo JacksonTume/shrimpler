@@ -234,7 +234,6 @@ export const labels = {
   subtitleLoadError: "Could not load those subtitles.",
   audioTrack: "Audio",
   nextEpisode: "Next episode",
-  closeMenu: "Close",
   // Player interaction (ADR-0022).
   skipBack: "Back 10 seconds",
   skipForward: "Forward 10 seconds",
@@ -244,6 +243,7 @@ export const labels = {
   subtitleTiming: "Timing",
   subtitlesEarlier: "Earlier",
   subtitlesLater: "Later",
+  spaceKey: "Space",
   playbackSpeed: "Speed",
   playbackSpeedNormal: "Normal",
   resumedAt: "Resumed at",

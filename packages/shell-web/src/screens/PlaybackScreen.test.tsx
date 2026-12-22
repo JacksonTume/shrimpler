@@ -221,6 +221,17 @@ describe("PlaybackScreen controls", () => {
     });
   });
 
+  it("closes an open menu when the source fails, so Back leaves", async () => {
+    const onNavigate = renderPlayer(fakeCore());
+    fireEvent.click(screen.getByRole("button", { name: labels.playbackSpeed }));
+    expect(screen.getByRole("dialog")).toBeDefined();
+    fireEvent(document.querySelector("video")!, new Event("error"));
+    await screen.findByRole("alert");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onNavigate).toHaveBeenCalledOnce();
+  });
+
   it("offers to turn the sound on when the browser starts it muted", () => {
     const { video } = playableVideo();
     act(() => {

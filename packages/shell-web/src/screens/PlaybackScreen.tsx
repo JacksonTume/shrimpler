@@ -38,6 +38,7 @@ import { readSubtitlePreference } from "../players/player-prefs";
 import { usePlayback } from "../players/use-playback";
 import type { Playback } from "../players/use-playback";
 import { Badge, Button, Spinner } from "../ui";
+import { isPageFullscreen, leaveFullscreen } from "../fullscreen";
 import type { Route } from "../navigation";
 
 const SCREEN_FOCUS_KEY = "PLAYER";
@@ -134,13 +135,10 @@ export function PlaybackScreen({
 
   const [menu, setMenu] = useState<Menu | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
-  const [overBar, setOverBar] = useState(false);
   const [input, setInput] = useState<"keys" | "pointer">(() =>
     isTouchFirst() ? "pointer" : "keys",
   );
-  const [isFullscreen, setIsFullscreen] = useState(
-    () => document.fullscreenElement != null,
-  );
+  const [isFullscreen, setIsFullscreen] = useState(() => isPageFullscreen());
   const [touchFirst] = useState(isTouchFirst);
   const [resumeDismissed, setResumeDismissed] = useState(false);
 
@@ -156,11 +154,7 @@ export function PlaybackScreen({
     playback.seek,
   );
   const { visible, reveal, hide } = useControlsVisibility(
-    !isPlaying ||
-      failed ||
-      menu !== null ||
-      overBar ||
-      seeker.targetSec !== null,
+    !isPlaying || failed || menu !== null || seeker.targetSec !== null,
   );
 
   const showFlash = useCallback(
@@ -209,7 +203,7 @@ export function PlaybackScreen({
   }, [muted, volume, setVolume]);
 
   useEffect(() => {
-    const onChange = () => setIsFullscreen(document.fullscreenElement != null);
+    const onChange = () => setIsFullscreen(isPageFullscreen());
     document.addEventListener("fullscreenchange", onChange);
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
@@ -217,8 +211,8 @@ export function PlaybackScreen({
   // The whole page goes full screen, not the player, so it survives the trip
   // through the source picker to the next episode.
   const toggleFullscreen = useCallback(() => {
-    if (document.fullscreenElement != null) {
-      void document.exitFullscreen().catch(() => {});
+    if (isPageFullscreen()) {
+      leaveFullscreen();
       return;
     }
     const page = document.documentElement;
@@ -235,9 +229,7 @@ export function PlaybackScreen({
   }, [playback.containerRef]);
 
   const goBack = useCallback(() => {
-    if (document.fullscreenElement != null) {
-      void document.exitFullscreen().catch(() => {});
-    }
+    leaveFullscreen();
     onNavigate(back);
   }, [onNavigate, back]);
 
@@ -301,6 +293,8 @@ export function PlaybackScreen({
   // Focus rests on the timeline: at the start, and whenever the controls leave,
   // so the arrow keys always begin from the same place.
   useEffect(() => {
+    // The card replaces an open menu, or Back would close one nobody can see.
+    if (showCard) setMenu(null);
     void setFocus(showCard ? CARD_FOCUS_KEY : homeFocusKey);
   }, [showCard, homeFocusKey]);
   useEffect(() => {
@@ -341,10 +335,19 @@ export function PlaybackScreen({
         "+": () => changeVolume(VOLUME_STEP),
         "=": () => changeVolume(VOLUME_STEP),
       };
+      // Space presses the control that has the focus, like any page.
+      const { target } = event;
+      if (
+        event.key === " " &&
+        target instanceof HTMLButtonElement &&
+        target.dataset["focused"] === "true"
+      ) {
+        return;
+      }
       const key = event.key.toLowerCase();
       const run = shortcuts[key];
       if (run === undefined) return;
-      event.preventDefault(); // stop a focused button also "clicking" on Space
+      event.preventDefault();
       // Holding a key repeats skips and volume, never a toggle.
       if (!event.repeat || "jl-+=".includes(key)) run();
     };
@@ -446,7 +449,7 @@ export function PlaybackScreen({
       <ControlButton
         icon={isPlaying ? "pause" : "play"}
         label={playLabel}
-        hint="Space"
+        hint={labels.spaceKey}
         focusKey={PLAY_FOCUS_KEY}
         size={big ? 84 : 52}
         onPress={togglePlay}
@@ -610,6 +613,8 @@ export function PlaybackScreen({
               right: "1.25rem",
               bottom: visible ? "7.25rem" : "1.5rem",
               transition: "bottom 180ms ease",
+              // Above the bar, whose transparent top edge reaches over them.
+              zIndex: 1,
               pointerEvents: "none",
               display: "flex",
               alignItems: "flex-end",
@@ -674,10 +679,6 @@ export function PlaybackScreen({
         {!failed && (
           <div
             className="reef-player-chrome"
-            onPointerEnter={(event) =>
-              setOverBar(event.pointerType === "mouse")
-            }
-            onPointerLeave={() => setOverBar(false)}
             style={{
               position: "absolute",
               inset: "auto 0 0",
@@ -776,20 +777,21 @@ export function PlaybackScreen({
                   onPress={goNext}
                 />
               )}
-              {(!isLive ||
-                subtitleTracks.length > 0 ||
-                playback.audioTracks.length > 1) && (
-                <ControlButton
-                  icon="subtitles"
-                  label={labels.subtitlesAndAudio}
-                  hint="C"
-                  focusKey={MENU_BUTTON_KEY.tracks}
-                  pressed={activeSubtitle !== null}
-                  expanded={menu === "tracks"}
-                  onPress={() => toggleMenu("tracks")}
-                />
-              )}
-              {!isLive && (
+              {!isEnded &&
+                (!isLive ||
+                  subtitleTracks.length > 0 ||
+                  playback.audioTracks.length > 1) && (
+                  <ControlButton
+                    icon="subtitles"
+                    label={labels.subtitlesAndAudio}
+                    hint="C"
+                    focusKey={MENU_BUTTON_KEY.tracks}
+                    pressed={activeSubtitle !== null}
+                    expanded={menu === "tracks"}
+                    onPress={() => toggleMenu("tracks")}
+                  />
+                )}
+              {!isLive && !isEnded && (
                 <ControlButton
                   icon="speed"
                   label={labels.playbackSpeed}
@@ -810,8 +812,8 @@ export function PlaybackScreen({
           </div>
         )}
 
-        {menu === "tracks" && !showCard && <TracksMenu playback={playback} />}
-        {menu === "speed" && !showCard && (
+        {menu === "tracks" && <TracksMenu playback={playback} />}
+        {menu === "speed" && (
           <PlayerMenu title={labels.playbackSpeed}>
             <MenuSection title={labels.playbackSpeed}>
               {RATES.map((rate) => (
@@ -945,12 +947,6 @@ function TracksMenu({ playback }: { playback: Playback }) {
           ))}
         </MenuSection>
       )}
-      {playback.subtitleDelay !== null && (
-        <DelayRow
-          delaySec={playback.subtitleDelay}
-          onChange={playback.setSubtitleDelay}
-        />
-      )}
       <MenuSection title={labels.subtitles}>
         {languages.length === 0 ? (
           <p
@@ -999,6 +995,12 @@ function TracksMenu({ playback }: { playback: Playback }) {
           );
         })}
       </MenuSection>
+      {playback.subtitleDelay !== null && (
+        <DelayRow
+          delaySec={playback.subtitleDelay}
+          onChange={playback.setSubtitleDelay}
+        />
+      )}
     </PlayerMenu>
   );
 }
@@ -1014,11 +1016,18 @@ function DelayRow({
     <div
       role="group"
       aria-label={labels.subtitleTiming}
+      // After the list, so it doesn't push the options as it appears, and
+      // pinned so a long list doesn't hide it.
       style={{
+        position: "sticky",
+        bottom: "-0.5rem",
+        margin: "0 -0.5rem -0.5rem",
+        background: "var(--surface)",
+        borderTop: "1px solid var(--line)",
         display: "flex",
         alignItems: "center",
         gap: "0.5rem",
-        padding: "0.4rem 0.75rem",
+        padding: "0.7rem 1.25rem",
         fontSize: "var(--fs-small)",
       }}
     >
