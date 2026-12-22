@@ -7,6 +7,8 @@
 import type { HttpAdapter } from "../adapters/http";
 import type { StorageAdapter } from "../adapters/storage";
 import type {
+  AddonPreview,
+  AddonSettings,
   CatalogExtra,
   CatalogGenre,
   InstalledAddon,
@@ -21,8 +23,10 @@ import type { AddonEngine } from "./engine";
 import type { InternalAddon } from "./internal-addon";
 import {
   AddonInstallError,
+  isResourceEnabled,
   normalizeManifestUrl,
   parseManifest,
+  resolveAddonLink,
   servesResource,
 } from "./manifest";
 import {
@@ -31,6 +35,7 @@ import {
   fetchStreams,
   fetchSubtitles,
   getJson,
+  HttpStatusError,
 } from "./resource-client";
 import { withTimeout } from "./timeout";
 
@@ -83,6 +88,15 @@ function sortGenres(genres: CatalogGenre[]): CatalogGenre[] {
     if (b.name === "") return -1;
     return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
   });
+}
+
+/** A site answered, but with no manifest there: a web page, or nothing. */
+function isWrongPage(error: unknown): boolean {
+  return (
+    error instanceof SyntaxError ||
+    (error instanceof HttpStatusError &&
+      (error.status === 404 || error.status === 410))
+  );
 }
 
 /** Dedup key for streams (§6.3): infoHash(+fileIdx) beats url; else unique. */
@@ -231,35 +245,59 @@ export async function createAddonEngine(
     id?: ContentId,
   ): AddonTarget[] =>
     [
-      ...installed.filter((addon) => addon.enabled).map(httpTarget),
+      ...installed
+        .filter((addon) => addon.enabled && isResourceEnabled(addon, resource))
+        .map(httpTarget),
       ...internal.map(internalTarget),
     ].filter((target) => servesResource(target.manifest, resource, type, id));
 
-  return {
-    async install(manifestUrl: string): Promise<InstalledAddon> {
-      const url = normalizeManifestUrl(manifestUrl);
-      let body: unknown;
-      try {
-        body = await getJson(http, url, timeouts.manifestMs);
-      } catch (error) {
-        report({ manifestUrl: url, resource: "manifest", error });
-        throw new AddonInstallError(
-          `Could not fetch manifest from ${url}`,
-          url,
-          { cause: error },
-        );
-      }
-      const manifest = parseManifest(body, url);
+  const requireInstalled = (manifestUrl: string): InstalledAddon => {
+    const url = normalizeManifestUrl(manifestUrl);
+    const entry = installed.find((addon) => addon.manifestUrl === url);
+    if (entry === undefined) {
+      throw new AddonInstallError(`Addon is not installed: ${url}`, url, {
+        reason: "not-installed",
+      });
+    }
+    return entry;
+  };
 
-      const existing = installed.find((addon) => addon.manifestUrl === url);
+  async function fetchManifest(url: string): Promise<AddonManifest> {
+    let body: unknown;
+    try {
+      body = await getJson(http, url, timeouts.manifestMs);
+    } catch (error) {
+      report({ manifestUrl: url, resource: "manifest", error });
+      throw new AddonInstallError(`Could not fetch manifest from ${url}`, url, {
+        cause: error,
+        reason: isWrongPage(error) ? "not-an-addon" : "unreachable",
+      });
+    }
+    return parseManifest(body, url);
+  }
+
+  async function preview(link: string): Promise<AddonPreview> {
+    const manifestUrl = resolveAddonLink(link);
+    return { manifestUrl, manifest: await fetchManifest(manifestUrl) };
+  }
+
+  const toPreview = (source: string | AddonPreview): Promise<AddonPreview> =>
+    typeof source === "string" ? preview(source) : Promise.resolve(source);
+
+  return {
+    preview,
+
+    async install(source: string | AddonPreview): Promise<InstalledAddon> {
+      const { manifestUrl, manifest } = await toPreview(source);
+      const existing = installed.find((a) => a.manifestUrl === manifestUrl);
       if (existing !== undefined) {
-        // Re-install refreshes the manifest, keeping enabled state and priority.
+        // Re-install refreshes the manifest, keeping settings and priority.
         existing.manifest = manifest;
         await persist();
         return { ...existing };
       }
       const entry: InstalledAddon = {
-        manifestUrl: url,
+        manifestUrl,
         manifest,
         enabled: true,
         addedAt: Date.now(),
@@ -276,12 +314,74 @@ export async function createAddonEngine(
     },
 
     async setEnabled(manifestUrl: string, enabled: boolean): Promise<void> {
-      const url = normalizeManifestUrl(manifestUrl);
-      const entry = installed.find((addon) => addon.manifestUrl === url);
-      if (entry === undefined) {
-        throw new AddonInstallError(`Addon is not installed: ${url}`, url);
+      requireInstalled(manifestUrl).enabled = enabled;
+      await persist();
+    },
+
+    async update(
+      manifestUrl: string,
+      changes: Partial<AddonSettings>,
+    ): Promise<void> {
+      const entry = requireInstalled(manifestUrl);
+      Object.assign(entry, changes);
+      const name = entry.customName?.trim();
+      entry.customName =
+        name === "" || name === entry.manifest.name ? undefined : name;
+      await persist();
+    },
+
+    async move(manifestUrl: string, toIndex: number): Promise<void> {
+      const entry = requireInstalled(manifestUrl);
+      const rest = installed.filter((addon) => addon !== entry);
+      // splice would read a negative index as "from the end".
+      rest.splice(Math.max(0, toIndex), 0, entry);
+      installed = rest;
+      await persist();
+    },
+
+    async refresh(manifestUrl: string): Promise<InstalledAddon> {
+      const { manifestUrl: url } = requireInstalled(manifestUrl);
+      const manifest = await fetchManifest(url);
+      // Looked up again: it may have been removed while we were waiting.
+      const entry = requireInstalled(url);
+      entry.manifest = manifest;
+      await persist();
+      return { ...entry };
+    },
+
+    async replace(
+      manifestUrl: string,
+      source: string | AddonPreview,
+    ): Promise<InstalledAddon> {
+      requireInstalled(manifestUrl);
+      const next = await toPreview(source);
+      const entry = requireInstalled(manifestUrl);
+      if (
+        installed.some((a) => a !== entry && a.manifestUrl === next.manifestUrl)
+      ) {
+        throw new AddonInstallError(
+          `Another addon already uses ${next.manifestUrl}`,
+          next.manifestUrl,
+          { reason: "duplicate" },
+        );
       }
-      entry.enabled = enabled;
+      if (next.manifest.id !== entry.manifest.id) {
+        // These settings were about the other addon's name and features.
+        entry.customName = undefined;
+        entry.disabledResources = undefined;
+        entry.hiddenCatalogs = undefined;
+      }
+      entry.manifestUrl = next.manifestUrl;
+      entry.manifest = next.manifest;
+      await persist();
+      return { ...entry };
+    },
+
+    async restore(addon: InstalledAddon, index: number): Promise<void> {
+      if (installed.some((a) => a.manifestUrl === addon.manifestUrl)) {
+        return; // re-added in the meantime
+      }
+      installed.splice(Math.max(0, index), 0, { ...addon });
       await persist();
     },
 

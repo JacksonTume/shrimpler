@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Add-by-URL source manager (§6.2, §9.1). Paste a Stremio manifest URL to install
-// a source, add M3U playlists / Xtream accounts, then toggle or remove them. All
-// copy routes through the labels module (§9.2 / ADR-0007); "addon"/"manifest" is
-// internal vocabulary, the UI says "Playlist"/"Source".
+// Add-on manager (§6.2, ADR-0021): add an add-on from a pasted link, then switch,
+// reorder, edit or remove it. Also hosts M3U playlists / Xtream accounts while
+// IPTV is on. All copy routes through the labels module (§9.2 / ADR-0007).
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   labels,
@@ -12,18 +11,15 @@ import {
   useIptvPlaylists,
   useIptvXtream,
 } from "@shrimpler/shared-ui";
-import type {
-  InstalledAddon,
-  IptvPlaylist,
-  XtreamAccount,
-} from "@shrimpler/core";
+import type { IptvPlaylist, XtreamAccount } from "@shrimpler/core";
 import { setFocus, useBackHandler } from "../focus";
 import { Button, Callout, Card, Screen, TextField } from "../ui";
 import type { NavigationProps } from "../navigation";
 import { isIptvEnabled } from "../features";
+import { AddAddonCard, LINK_FOCUS_KEY } from "./addon-manager/AddAddonCard";
+import { AddonRow, focusKeyFor, rowId } from "./addon-manager/AddonRow";
 
 const SCREEN_FOCUS_KEY = "ADDONS";
-const INPUT_FOCUS_KEY = "ADDONS_INPUT";
 
 export interface AddonManagerScreenProps extends NavigationProps {
   /** Rebuilds the core so a new/removed IPTV playlist's channels take effect. */
@@ -58,98 +54,6 @@ function EntryRow({
       </span>
       {actions}
     </div>
-  );
-}
-
-function AddSourceForm({
-  isInstalling,
-  installError,
-  onAdd,
-}: {
-  isInstalling: boolean;
-  installError: string | null;
-  onAdd: (url: string) => Promise<boolean>;
-}) {
-  const [url, setUrl] = useState("");
-
-  async function submit(): Promise<void> {
-    const trimmed = url.trim();
-    if (trimmed === "" || isInstalling) {
-      return;
-    }
-    const ok = await onAdd(trimmed);
-    if (ok) {
-      setUrl("");
-    }
-  }
-  function onSubmit(event: FormEvent<HTMLFormElement>): void {
-    event.preventDefault();
-    void submit();
-  }
-
-  return (
-    <form onSubmit={onSubmit}>
-      <div style={{ display: "flex", gap: "0.6rem", alignItems: "flex-end" }}>
-        <TextField
-          focusKey={INPUT_FOCUS_KEY}
-          label={labels.playlistUrl}
-          type="url"
-          value={url}
-          onChangeText={setUrl}
-          placeholder="https://…"
-          disabled={isInstalling}
-          style={{ flex: 1 }}
-        />
-        <Button
-          type="button"
-          onPress={() => void submit()}
-          disabled={isInstalling || url.trim() === ""}
-        >
-          {isInstalling ? labels.installing : labels.addSourceButton}
-        </Button>
-      </div>
-      {installError !== null && (
-        <Callout tone="error" role="alert">
-          {installError}
-        </Callout>
-      )}
-    </form>
-  );
-}
-
-function AddonRow({
-  addon,
-  onSetEnabled,
-  onRemove,
-}: {
-  addon: InstalledAddon;
-  onSetEnabled: (url: string, enabled: boolean) => void;
-  onRemove: (url: string) => void;
-}) {
-  return (
-    <EntryRow
-      data-source={addon.manifestUrl}
-      dimmed={!addon.enabled}
-      label={addon.manifest.name}
-      actions={
-        <>
-          <Button
-            size="sm"
-            variant="subtle"
-            onPress={() => onSetEnabled(addon.manifestUrl, !addon.enabled)}
-          >
-            {addon.enabled ? labels.disableSource : labels.enableSource}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            onPress={() => onRemove(addon.manifestUrl)}
-          >
-            {labels.removeSource}
-          </Button>
-        </>
-      }
-    />
   );
 }
 
@@ -339,13 +243,27 @@ export function AddonManagerScreen({
   onNavigate,
   reloadCore,
 }: AddonManagerScreenProps) {
-  const { addons, isInstalling, installError, addByUrl, remove, setEnabled } =
-    useAddonManager();
+  const manager = useAddonManager();
+  const { addons, checks } = manager;
+  const [openUrl, setOpenUrl] = useState<string | null>(null);
+  const isChecking = Object.values(checks).includes("checking");
 
-  useBackHandler(() => onNavigate({ screen: "home" }));
+  // Back closes an open Edit panel first, then leaves the screen. An open
+  // panel whose add-on was removed doesn't count.
+  const openAddon = addons.find((addon) => addon.manifestUrl === openUrl);
+  const onBack = useCallback(() => {
+    if (openAddon !== undefined) {
+      setOpenUrl(null);
+      // Focus may be inside the panel that is about to go away.
+      void setFocus(focusKeyFor("EDIT", openAddon));
+    } else {
+      onNavigate({ screen: "home" });
+    }
+  }, [openAddon, onNavigate]);
+  useBackHandler(onBack);
 
   useEffect(() => {
-    void setFocus(INPUT_FOCUS_KEY);
+    void setFocus(LINK_FOCUS_KEY);
   }, []);
 
   return (
@@ -354,27 +272,53 @@ export function AddonManagerScreen({
       title={labels.sourcesTitle}
       onBack={() => onNavigate({ screen: "home" })}
     >
+      <p style={{ marginBottom: "1.25rem", color: "var(--sand-dim)" }}>
+        {labels.addonsIntro}
+      </p>
+      <AddAddonCard manager={manager} />
       <Card>
-        <AddSourceForm
-          isInstalling={isInstalling}
-          installError={installError}
-          onAdd={addByUrl}
-        />
         {addons.length === 0 ? (
-          <Callout tone="muted" style={{ marginBottom: 0 }}>
+          <Callout tone="muted" style={{ margin: 0 }}>
             {labels.emptySources}
           </Callout>
         ) : (
-          <div style={{ marginTop: "0.75rem" }}>
-            {addons.map((addon) => (
-              <AddonRow
-                key={addon.manifestUrl}
-                addon={addon}
-                onSetEnabled={(url, enabled) => void setEnabled(url, enabled)}
-                onRemove={(url) => void remove(url)}
-              />
-            ))}
-          </div>
+          <>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "1rem",
+                marginBottom: "0.85rem",
+              }}
+            >
+              <Callout tone="muted" style={{ margin: 0 }}>
+                {labels.addonOrderHint}
+              </Callout>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={isChecking}
+                style={{ flexShrink: 0 }}
+                onPress={() => void manager.check()}
+              >
+                {labels.addonCheckAll}
+              </Button>
+            </div>
+            <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
+              {addons.map((addon, index) => (
+                <AddonRow
+                  key={rowId(addon)}
+                  addon={addon}
+                  index={index}
+                  count={addons.length}
+                  manager={manager}
+                  isOpen={addon.manifestUrl === openUrl}
+                  onOpenChange={setOpenUrl}
+                />
+              ))}
+            </ol>
+          </>
         )}
       </Card>
 

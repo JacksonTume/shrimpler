@@ -7,15 +7,43 @@ import type { ContentId, MediaType } from "../types/ids";
 import type { MetaPreview, MetaDetail } from "../types/meta";
 import type { PlayableSource, SubtitleTrack } from "../types/sources";
 import type {
+  AddonPreview,
+  AddonSettings,
   InstalledAddon,
   CatalogExtra,
   CatalogGenre,
 } from "../types/addon";
 
 export interface AddonEngine {
-  install(manifestUrl: string): Promise<InstalledAddon>;
+  /**
+   * Fetch and check an addon without installing it. Accepts any link
+   * resolveAddonLink understands.
+   */
+  preview(link: string): Promise<AddonPreview>;
+  /**
+   * Add an addon from a link, or from a preview (no second fetch). If that URL
+   * is already installed, its manifest is refreshed and every setting kept.
+   */
+  install(addon: string | AddonPreview): Promise<InstalledAddon>;
   remove(manifestUrl: string): Promise<void>;
   setEnabled(manifestUrl: string, enabled: boolean): Promise<void>;
+  /** Change the user's settings for an addon; omitted fields are kept. */
+  update(manifestUrl: string, changes: Partial<AddonSettings>): Promise<void>;
+  /** Move to a position in the list (clamped). Order is priority. */
+  move(manifestUrl: string, toIndex: number): Promise<void>;
+  /** Re-fetch the manifest. Rejects, changing nothing, when that fails. */
+  refresh(manifestUrl: string): Promise<InstalledAddon>;
+  /**
+   * Point an installed addon at a new link (e.g. after reconfiguring it),
+   * keeping its position and settings. When the new link turns out to be a
+   * different addon, only position and on/off are kept.
+   */
+  replace(
+    manifestUrl: string,
+    addon: string | AddonPreview,
+  ): Promise<InstalledAddon>;
+  /** Put a removed addon back as it was (undo). No fetch. */
+  restore(addon: InstalledAddon, index: number): Promise<void>;
   list(): InstalledAddon[];
 
   getCatalog(

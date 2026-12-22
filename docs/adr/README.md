@@ -25,3 +25,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0018](ADR-0018-user-selectable-debrid-provider.md)   | Debrid provider is a user setting; TorBox joins Real-Debrid          |
 | [ADR-0019](ADR-0019-discovery-through-addon-catalogs.md)  | Discovery through the user's addon catalogs: board, browse, search   |
 | [ADR-0020](ADR-0020-web-subtitles-and-player-controls.md) | Web subtitles as native WebVTT tracks; player controls               |
+| [ADR-0021](ADR-0021-addon-management.md)                  | Add-on management: loose links, per-user settings, plain words       |

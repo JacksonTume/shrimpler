@@ -6,7 +6,7 @@ honest — this file is the entry point for anyone (human or agent) picking up
 work. Architectural decisions live in [adr/](adr/README.md); do not re-litigate
 them here.
 
-_Last updated: 2026-12-16_
+_Last updated: 2026-12-22_
 
 ## Next up
 
@@ -46,6 +46,12 @@ this is done. Each step lands as its own PR.
 5. [ ] **Verify end to end** in a real browser with real credentials in a
        git-ignored `.env`: search or browse → detail → source → debrid → play →
        resume. Fix what turns up.
+
+Also landed on web: **add-on management** (2026-12-22,
+[ADR-0021](adr/ADR-0021-addon-management.md)). Add from any form of link, reorder,
+rename, choose what each add-on is used for and which home rows it shows, change
+its link in place, check whether it responds, and undo a removal. The RN screen
+still has only add, on/off and remove; port the rest with the RN work.
 
 Out of scope for this plan: PWA, TV packaging, Trakt, the torrent engine.
 

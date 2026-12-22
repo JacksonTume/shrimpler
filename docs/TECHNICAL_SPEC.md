@@ -368,6 +368,7 @@ interface InstalledAddon {
 - Return raw per-addon results to the merge/rank layer.
 
 ```ts
+// Management methods added since (preview, update, move, replace, …): ADR-0021.
 interface AddonEngine {
   install(manifestUrl: string): Promise<InstalledAddon>;
   remove(manifestUrl: string): Promise<void>;
@@ -621,10 +622,10 @@ presentation layer renames.
 
 ```
 CORE (internal, accurate)     →   USER-FACING LABEL (labels module)
-  Addon / manifest URL             "Source" / "Manifest Playlist"
+  Addon / manifest URL             "Add-on" / "Add-on link" (ADR-0021)
   catalog resource                 "Menu" / browsable rows
   stream resource                  "Sources"
-  installAddon(manifestUrl)        "Add a Playlist"
+  installAddon(manifestUrl)        "Add"
 ```
 
 Audit the labels module before every store submission.

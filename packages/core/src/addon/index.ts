@@ -10,9 +10,16 @@ export type {
   AddonEngineErrorHandler,
   AddonEngineTimeouts,
 } from "./create-engine";
+export type { AddonInstallErrorReason } from "./manifest";
 export {
   AddonInstallError,
+  addonConfigureUrl,
+  addonDisplayName,
+  catalogKey,
+  declaredResources,
+  isResourceEnabled,
   normalizeManifestUrl,
+  resolveAddonLink,
   parseManifest,
   servesResource,
 } from "./manifest";

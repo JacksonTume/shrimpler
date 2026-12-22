@@ -16,7 +16,10 @@ export type {
   PlayableSource,
   SubtitleTrack,
   DrmConfig,
+  AddonBehaviorHints,
   AddonManifest,
+  AddonPreview,
+  AddonSettings,
   ResourceName,
   ResourceObject,
   CatalogDef,
@@ -44,12 +47,19 @@ export {
   DEFAULT_ADDON_TIMEOUTS,
   AddonInstallError,
   AddonTimeoutError,
+  addonConfigureUrl,
+  addonDisplayName,
+  catalogKey,
+  declaredResources,
+  isResourceEnabled,
   normalizeManifestUrl,
+  resolveAddonLink,
 } from "./addon/index";
 export type {
   AddonEngineDeps,
   AddonEngineError,
   AddonEngineErrorHandler,
+  AddonInstallErrorReason,
   AddonEngineTimeouts,
 } from "./addon/index";
 export { rankStreams, parseResolution } from "./ranking/index";
@@ -151,7 +161,7 @@ export { TmdbProvider } from "./providers/index";
 export type { TmdbProviderOptions } from "./providers/index";
 
 // Discovery through installed addons (§6.1, ADR-0019).
-export { createDiscoveryService } from "./discovery/index";
+export { createDiscoveryService, isBoardCatalog } from "./discovery/index";
 export type {
   AddonCatalogRef,
   AddonCatalogRow,

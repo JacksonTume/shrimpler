@@ -4,7 +4,13 @@
 // state-management contract (§13.4) is settled: plain React state (useState/
 // useCallback), the Core reached via useCore(), no external store.
 export { useAddonManager } from "./use-addon-manager";
-export type { UseAddonManagerResult } from "./use-addon-manager";
+export type {
+  AddonCheck,
+  AddonNotice,
+  AddonQuestion,
+  ChangeLinkResult,
+  UseAddonManagerResult,
+} from "./use-addon-manager";
 
 export { useCatalog } from "./use-catalog";
 export type { UseCatalogResult } from "./use-catalog";

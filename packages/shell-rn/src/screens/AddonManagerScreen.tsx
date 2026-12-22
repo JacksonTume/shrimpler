@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Add-by-URL source manager (§6.2, §9.1) — the RN mirror of the web
-// AddonManagerScreen. Paste a Stremio manifest URL to install a source, then
+// AddonManagerScreen. Paste an add-on link to install it, then
 // toggle or remove it. All copy routes through the labels module (§9.2 /
-// ADR-0007); "addon"/"manifest" is internal vocabulary, the UI says
-// "Playlist"/"Source".
+// ADR-0007). The web screen's reordering, renaming, per-feature switches and
+// link changes (ADR-0021) are not ported yet; the hook already offers them.
 //
 // The web screen also hosts M3U playlist + Xtream account sections behind its
 // IPTV gate. Those are not ported yet: the subsystem is off on mobile
@@ -14,6 +14,7 @@
 import { useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { labels, useAddonManager } from "@shrimpler/shared-ui";
+import { addonDisplayName } from "@shrimpler/core";
 import type { InstalledAddon } from "@shrimpler/core";
 import { Button, Callout, Card, Screen, TextField, color, space } from "../ui";
 import type { NavigationProps } from "../navigation";
@@ -44,7 +45,7 @@ function AddSourceForm({
       <View style={styles.form}>
         <TextField
           testID="source-url"
-          label={labels.playlistUrl}
+          label={labels.addonLink}
           type="url"
           value={url}
           onChangeText={setUrl}
@@ -76,7 +77,7 @@ function AddonRow({
   return (
     <View style={[styles.entry, !addon.enabled && styles.entryDimmed]}>
       <Text style={styles.entryLabel} numberOfLines={2}>
-        {addon.manifest.name}
+        {addonDisplayName(addon)}
       </Text>
       <Button
         size="sm"

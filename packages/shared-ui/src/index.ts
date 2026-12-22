@@ -10,7 +10,13 @@ export type { ReefColor, ReefRadius } from "./theme/reef";
 export { CoreProvider, useCore } from "./context/core-context";
 
 export { useAddonManager } from "./viewmodels/index";
-export type { UseAddonManagerResult } from "./viewmodels/index";
+export type {
+  AddonCheck,
+  AddonNotice,
+  AddonQuestion,
+  ChangeLinkResult,
+  UseAddonManagerResult,
+} from "./viewmodels/index";
 
 export { useCatalog } from "./viewmodels/index";
 export type { UseCatalogResult } from "./viewmodels/index";

@@ -79,6 +79,23 @@ const B = addon("b", {
 const OFF = addon("off", { catalogs: [{ type: "movie", id: "x" }] }, false);
 
 describe("DiscoveryService", () => {
+  it("respects the user's hidden rows, switched-off browsing and names", () => {
+    const { engine } = fakeEngine(
+      [
+        { ...A, customName: "Mine", hiddenCatalogs: ["movie/top"] },
+        { ...B, disabledResources: ["catalog"] },
+      ],
+      () => Promise.resolve([]),
+    );
+    const discovery = createDiscoveryService({ addons: engine });
+    expect(
+      discovery.boardCatalogs().map((c) => `${c.addonName}/${c.type}/${c.id}`),
+    ).toEqual(["Mine/series/top"]);
+    // A hidden row is only off the home screen; it can still be opened.
+    expect(discovery.findCatalog("a", "movie", "top")).toBeDefined();
+    expect(discovery.findCatalog("b", "movie", "top")).toBeUndefined();
+  });
+
   it("lists board catalogs: enabled addons, no required extras", () => {
     const { engine } = fakeEngine([A, B, OFF], () => Promise.resolve([]));
     const board = createDiscoveryService({ addons: engine }).boardCatalogs();

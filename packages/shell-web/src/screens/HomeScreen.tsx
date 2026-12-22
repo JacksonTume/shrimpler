@@ -263,7 +263,7 @@ export function HomeScreen({ onNavigate }: NavigationProps) {
           style={tileStyle}
           onPress={() => onNavigate({ screen: "addons" })}
         >
-          {labels.addPlaylist}
+          {labels.manageAddons}
         </Button>
         <Button
           variant="ghost"
