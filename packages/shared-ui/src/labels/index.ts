@@ -3,24 +3,25 @@
 // through this map. It is the single audit point for the app's "voice" and must
 // match store-listing copy. AUDIT THIS FILE BEFORE EVERY STORE SUBMISSION.
 // Internal core vocabulary stays accurate; only this presentation layer renames:
-//   addon / manifest URL  → "Source" / "Playlist"
+//   addon / manifest URL  → "Add-on" / "Add-on link" (ADR-0021)
 //   catalog resource      → "Menu" / browsable rows
 //   stream resource       → "Sources"
-//   installAddon(url)     → "Add a Playlist"
+//   installAddon(url)     → "Add"
+// "Playlist" is reserved for IPTV (M3U) playlists.
 
 export const labels = {
   appName: "Shrimpler",
   tagline: "A simple, neutral media player.",
 
   // Empty-by-default states (§9.1): the app ships with no sources.
-  emptyHome: "No sources added",
-  emptyHomeHint: "Add a playlist to get started.",
+  emptyHome: "No add-ons yet",
+  emptyHomeHint: "Add one to get started.",
 
   // Home-screen groups: the two worlds are surfaced as separate cards. "Add-ons"
   // is the metadata search + stream side (Stremio engine + TMDB); "Live TV" is the
   // IPTV catalogs (live/movies/series from user playlists).
   homeAddonsGroup: "Add-ons",
-  homeAddonsHint: "Search and stream from the sources you add.",
+  homeAddonsHint: "Search and stream from the add-ons you use.",
   homeLiveGroup: "Live TV",
   homeLiveHint: "Browse live channels, movies, and series from your playlists.",
 
@@ -33,20 +34,90 @@ export const labels = {
   source: "Source",
   sources: "Sources",
   menu: "Menu",
-  addPlaylist: "Add a Playlist",
-  playlistUrl: "Playlist URL",
+  manageAddons: "Manage add-ons",
 
-  // Addon manager screen. "Addon"/"manifest" is internal vocabulary; the
-  // presentation layer says "Playlist" (§9.2). Error copy is deliberately
-  // generic — the raw engine message goes to the debug channel, not the UI.
-  sourcesTitle: "Playlists",
-  emptySources: "No playlists added",
+  // Add-on manager screen (ADR-0021). Copy describes what an add-on does for
+  // the user, not protocol terms ("manifest", "resource", "catalog"). Error
+  // copy says what to do next — the raw engine message goes to the debug
+  // channel, not the UI. Add-on names and descriptions are passthrough from
+  // what the user added.
+  sourcesTitle: "Add-ons",
+  addonsIntro:
+    "Add-ons give Shrimpler things to browse and play. You choose which ones to use.",
+  addonLink: "Add-on link",
+  addonLinkHint:
+    "Copy the link from the add-on's website and paste it here. Its page address or an install link both work.",
+  emptySources: "No add-ons yet. Paste a link above to add your first one.",
   addSourceButton: "Add",
   installing: "Adding…",
-  addSourceError: "Could not add that playlist. Check the URL and try again.",
+  addSourceError: "Could not add that add-on. Check the link and try again.",
+  addonErrorInvalidLink:
+    "That doesn't look like a link. Copy the whole address from the add-on's website.",
+  addonErrorUnreachable:
+    "Nothing answered at that link. Check it for typos, or try again in a few minutes.",
+  addonErrorNotAnAddon:
+    "That link works, but it isn't an add-on. Look for an Install or Copy link button on its website.",
+  addonErrorDuplicate: "You already have an add-on with that link.",
+  addonAdded: "Added",
+  addonRefreshed: "You already have this one, so it was updated:",
+  addonReplaced: "Updated the link for",
+  addonRemoved: "Removed",
+  undo: "Undo",
+  // Questions asked before adding.
+  addonSetupTitle: "needs setting up first",
+  addonSetupHint:
+    "Open its setup page, choose your options, then paste the link it gives you here.",
+  addonOpenSetup: "Open setup page",
+  addonAddAnyway: "Add anyway",
+  addonSimilarTitle: "is already in your list, with a different link",
+  addonSimilarHint:
+    "Updating keeps its place and your choices. Add a second copy only if you want both.",
+  addonUpdateExisting: "Update",
+  addonAddSecond: "Add a second copy",
+  cancel: "Cancel",
+  // The list.
+  addonOrderHint:
+    "Add-ons nearer the top come first on the home screen, and their titles and descriptions are used first.",
+  addonCheckAll: "Check all",
+  addonCheck: "Check now",
+  addonChecking: "Checking…",
+  addonCheckOk: "Working",
+  addonCheckFailed: "Not responding",
+  addonOff: "Off",
+  enableSource: "Turn on",
+  disableSource: "Turn off",
+  moveUp: "Move up",
+  moveDown: "Move down",
+  addonEdit: "Edit",
+  addonDone: "Done",
   removeSource: "Remove",
-  enableSource: "Enable",
-  disableSource: "Disable",
+  // The edit panel.
+  addonUseFor: "Use it for",
+  addonUseForHint: "Turn off anything you'd rather get from another add-on.",
+  addonHomeRows: "Show on the home screen",
+  addonName: "Name",
+  addonNameSave: "Save name",
+  addonNewLink: "New link",
+  addonNewLinkHint:
+    "Changed its options on its website? Paste the new link here. Its place and your choices are kept.",
+  addonNewLinkSave: "Update link",
+  addonUpdatingLink: "Updating…",
+  addonVersion: "Version",
+  addonFrom: "From",
+  // What each protocol resource means to the user.
+  addonResourceNames: {
+    catalog: "Browse and search",
+    meta: "Titles and descriptions",
+    stream: "Playback",
+    subtitles: "Subtitles",
+  },
+  // Content types; unknown ones are shown as the add-on names them.
+  addonTypeNames: {
+    movie: "Movies",
+    series: "Series",
+    tv: "Live TV",
+    channel: "Channels",
+  },
   back: "Back",
 
   // Search screen (§5). Title search over metadata providers (TMDB in v1);
@@ -59,7 +130,7 @@ export const labels = {
   searchError: "Could not search. Please try again.",
   // Search results come from two places: the user's own sources (addon
   // catalogs that support search) and the metadata provider (TMDB).
-  searchFromSources: "From your sources",
+  searchFromSources: "From your add-ons",
   searchFromMetadata: "From TMDB",
 
   // Browsing the user's sources (ADR-0019): home rows and a full catalog view.
@@ -68,7 +139,7 @@ export const labels = {
   browseLoading: "Loading…",
   browseEmpty: "Nothing here.",
   browseError: "Could not load this. Please try again.",
-  browseNotFound: "This menu is no longer available. Check your playlists.",
+  browseNotFound: "This list is no longer available. Check your add-ons.",
 
   // Live TV / IPTV (§8, ADR-0006). "Channel"/"catalog" is internal vocabulary;
   // the presentation layer says "Live TV". Playlists are user-supplied M3U URLs

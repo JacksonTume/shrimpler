@@ -14,6 +14,11 @@
 // display data the user chose to install, not copy we ship (ADR-0007).
 
 import type { AddonEngine } from "../addon/engine";
+import {
+  addonDisplayName,
+  catalogKey,
+  isResourceEnabled,
+} from "../addon/manifest";
 import type {
   CatalogDef,
   CatalogExtra,
@@ -25,7 +30,7 @@ import type {
 /** One addon's catalog, addressable without ambiguity. */
 export interface AddonCatalogRef {
   manifestUrl: string;
-  /** The addon's display name (from its manifest). */
+  /** The addon's display name (the user's own, or its manifest's). */
   addonName: string;
   type: MediaType;
   id: string;
@@ -68,7 +73,7 @@ function extraNamed(def: CatalogDef, name: string) {
 }
 
 /** A catalog the board can show: nothing it needs is missing. */
-function isBoardCatalog(def: CatalogDef): boolean {
+export function isBoardCatalog(def: CatalogDef): boolean {
   return (def.extra ?? []).every((e) => e.isRequired !== true);
 }
 
@@ -79,7 +84,7 @@ function isSearchCatalog(def: CatalogDef): boolean {
 function toRef(addon: InstalledAddon, def: CatalogDef): AddonCatalogRef {
   return {
     manifestUrl: addon.manifestUrl,
-    addonName: addon.manifest.name,
+    addonName: addonDisplayName(addon),
     type: def.type,
     id: def.id,
     name: def.name !== undefined && def.name.trim() !== "" ? def.name : def.id,
@@ -89,14 +94,24 @@ function toRef(addon: InstalledAddon, def: CatalogDef): AddonCatalogRef {
 
 function catalogsWhere(
   addons: AddonEngine,
-  keep: (def: CatalogDef) => boolean,
+  keep: (def: CatalogDef, addon: InstalledAddon) => boolean,
 ): AddonCatalogRef[] {
   return addons
     .list()
-    .filter((addon) => addon.enabled)
+    .filter((addon) => addon.enabled && isResourceEnabled(addon, "catalog"))
     .flatMap((addon) =>
-      addon.manifest.catalogs.filter(keep).map((def) => toRef(addon, def)),
+      addon.manifest.catalogs
+        .filter((def) => keep(def, addon))
+        .map((def) => toRef(addon, def)),
     );
+}
+
+/** On the home screen: a board catalog the user hasn't hidden (ADR-0021). */
+function isShownOnBoard(def: CatalogDef, addon: InstalledAddon): boolean {
+  return (
+    isBoardCatalog(def) &&
+    addon.hiddenCatalogs?.includes(catalogKey(def)) !== true
+  );
 }
 
 function dedupe(items: Iterable<MetaPreview>): MetaPreview[] {
@@ -125,10 +140,10 @@ export function createDiscoveryService(deps: {
       .catch(() => [] as MetaPreview[]);
 
   return {
-    boardCatalogs: () => catalogsWhere(addons, isBoardCatalog),
+    boardCatalogs: () => catalogsWhere(addons, isShownOnBoard),
 
     async loadBoard(): Promise<AddonCatalogRow[]> {
-      const catalogs = catalogsWhere(addons, isBoardCatalog);
+      const catalogs = catalogsWhere(addons, isShownOnBoard);
       const pages = await Promise.all(catalogs.map((c) => fetchPage(c)));
       return catalogs
         .map((catalog, i) => ({ catalog, items: pages[i] ?? [] }))

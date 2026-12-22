@@ -8,7 +8,12 @@ import type { StorageAdapter } from "../adapters/storage";
 import { createAddonEngine } from "./create-engine";
 import type { AddonEngineError } from "./create-engine";
 import type { InternalAddon } from "./internal-addon";
-import { AddonInstallError } from "./manifest";
+import {
+  AddonInstallError,
+  addonConfigureUrl,
+  parseManifest,
+  resolveAddonLink,
+} from "./manifest";
 import { AddonTimeoutError } from "./timeout";
 import { createIptvAddon } from "../iptv/iptv-addon";
 
@@ -611,5 +616,201 @@ describe("internal addons (ADR-0006)", () => {
     // idPrefix excludes it, so it is never asked for tt1.
     const movie = await engine.getStreams("tt1", "movie");
     expect(movie.map((s) => s.url)).toEqual(["https://cdn/movie.mp4"]);
+  });
+});
+
+describe("link forms (ADR-0021)", () => {
+  it.each([
+    ["https://a.example/manifest.json", "https://a.example/manifest.json"],
+    [
+      "  stremio://a.example/x/manifest.json ",
+      "https://a.example/x/manifest.json",
+    ],
+    ["a.example", "https://a.example/manifest.json"],
+    ["a.example/cfg/", "https://a.example/cfg/manifest.json"],
+    ["https://a.example/cfg/configure", "https://a.example/cfg/manifest.json"],
+    ["https://a.example/#/setup", "https://a.example/manifest.json"],
+    ["https://a.example/configure?k=1", "https://a.example/manifest.json?k=1"],
+    ["https://a.example/other.json?k=1", "https://a.example/other.json?k=1"],
+    ["localhost:7000", "http://localhost:7000/manifest.json"],
+    ["192.168.1.5:7000/", "http://192.168.1.5:7000/manifest.json"],
+  ])("resolves %s", (input, expected) => {
+    expect(resolveAddonLink(input)).toBe(expected);
+  });
+
+  it.each([
+    "",
+    "hello",
+    "two words.example",
+    "ftp://a.example",
+    "magnet:?xt=x",
+  ])("rejects %j as not a link", (input) => {
+    expect(() => resolveAddonLink(input)).toThrow(
+      expect.objectContaining({ reason: "invalid-link" }),
+    );
+  });
+
+  it("offers a setup page only when the manifest declares one", () => {
+    const manifestUrl = "https://a.example/cfg/manifest.json?k=1";
+    const base = parseManifest(MOVIES_MANIFEST, manifestUrl);
+    expect(addonConfigureUrl({ manifestUrl, manifest: base })).toBeNull();
+    const manifest = parseManifest(
+      { ...MOVIES_MANIFEST, behaviorHints: { configurable: true } },
+      manifestUrl,
+    );
+    expect(addonConfigureUrl({ manifestUrl, manifest })).toBe(
+      "https://a.example/cfg/configure",
+    );
+  });
+
+  it("drops presentation fields of the wrong shape", () => {
+    const manifest = parseManifest(
+      { ...MOVIES_MANIFEST, logo: "javascript:x", description: 3 },
+      MOVIES_URL,
+    );
+    expect(manifest.logo).toBeUndefined();
+    expect(manifest.description).toBeUndefined();
+  });
+});
+
+describe("managing installed addons (ADR-0021)", () => {
+  const routes = (): Record<string, Route> => ({
+    [MOVIES_URL]: { body: MOVIES_MANIFEST },
+    [EXTRAS_URL]: { body: EXTRAS_MANIFEST },
+    [KITSU_URL]: { body: KITSU_MANIFEST },
+  });
+  async function threeInstalled(table = routes()) {
+    const setup = await engineWith(table);
+    for (const url of [MOVIES_URL, EXTRAS_URL, KITSU_URL]) {
+      await setup.engine.install(url);
+    }
+    const urls = () => setup.engine.list().map((a) => a.manifestUrl);
+    return { ...setup, table, urls };
+  }
+
+  it("previews without installing, and installs a preview without refetching", async () => {
+    const { engine, http } = await engineWith(routes());
+    const preview = await engine.preview("movies.example");
+    expect(preview.manifest.name).toBe("Movies");
+    expect(engine.list()).toEqual([]);
+    await engine.install(preview);
+    expect(engine.list()).toHaveLength(1);
+    expect(http.calls).toEqual([MOVIES_URL]);
+  });
+
+  it("says why an install failed", async () => {
+    const { engine } = await engineWith({ [MOVIES_URL]: { body: { a: 1 } } });
+    await expect(engine.install(MOVIES_URL)).rejects.toMatchObject({
+      reason: "not-an-addon",
+    });
+    await expect(engine.install(EXTRAS_URL)).rejects.toMatchObject({
+      reason: "unreachable",
+    });
+  });
+
+  it("moves an addon, clamping the target, and persists the order", async () => {
+    const { engine, urls, storage, table } = await threeInstalled();
+    await engine.move(KITSU_URL, 0);
+    expect(urls()).toEqual([KITSU_URL, MOVIES_URL, EXTRAS_URL]);
+    await engine.move(KITSU_URL, 99);
+    expect(urls()).toEqual([MOVIES_URL, EXTRAS_URL, KITSU_URL]);
+    await engine.move(EXTRAS_URL, -1);
+    expect(urls()).toEqual([EXTRAS_URL, MOVIES_URL, KITSU_URL]);
+    const { engine: reloaded } = await engineWith(table, { storage });
+    expect(reloaded.list().map((a) => a.manifestUrl)).toEqual(urls());
+  });
+
+  it("never asks an addon for a resource the user switched off", async () => {
+    const { engine, http } = await engineWith({
+      ...routes(),
+      "https://movies.example/stream/movie/tt1.json": { body: { streams: [] } },
+      "https://movies.example/meta/movie/tt1.json": { body: { meta: null } },
+    });
+    await engine.install(MOVIES_URL);
+    await engine.update(MOVIES_URL, { disabledResources: ["stream"] });
+    http.calls.length = 0;
+    await engine.getStreams("tt1", "movie");
+    await engine.getMeta("tt1", "movie");
+    expect(http.calls).toEqual(["https://movies.example/meta/movie/tt1.json"]);
+  });
+
+  it("treats a blank or unchanged custom name as none", async () => {
+    const { engine } = await engineWith(routes());
+    await engine.install(MOVIES_URL);
+    const name = () => engine.list()[0]?.customName;
+    await engine.update(MOVIES_URL, { customName: "  Mine " });
+    expect(name()).toBe("Mine");
+    await engine.update(MOVIES_URL, { enabled: false });
+    expect(name()).toBe("Mine");
+    await engine.update(MOVIES_URL, { customName: " " });
+    expect(name()).toBeUndefined();
+    await engine.update(MOVIES_URL, { customName: "Movies" });
+    expect(name()).toBeUndefined();
+  });
+
+  it("refreshes the manifest, and keeps the old one when that fails", async () => {
+    const { engine, table } = await threeInstalled();
+    table[MOVIES_URL] = { body: { ...MOVIES_MANIFEST, version: "9.0.0" } };
+    await engine.refresh(MOVIES_URL);
+    expect(engine.list()[0]?.manifest.version).toBe("9.0.0");
+    delete table[MOVIES_URL];
+    await expect(engine.refresh(MOVIES_URL)).rejects.toMatchObject({
+      reason: "unreachable",
+    });
+    expect(engine.list()[0]?.manifest.version).toBe("9.0.0");
+  });
+
+  it("replaces a link in place, keeping settings for the same addon", async () => {
+    const { engine, table, urls } = await threeInstalled();
+    const next = "https://movies.example/cfg/manifest.json";
+    table[next] = { body: MOVIES_MANIFEST };
+    await engine.update(MOVIES_URL, {
+      customName: "Mine",
+      enabled: false,
+      hiddenCatalogs: ["movie/popular"],
+    });
+    await engine.replace(
+      MOVIES_URL,
+      `${next.replace("manifest.json", "configure")}`,
+    );
+    expect(urls()).toEqual([next, EXTRAS_URL, KITSU_URL]);
+    expect(engine.list()[0]).toMatchObject({
+      customName: "Mine",
+      enabled: false,
+      hiddenCatalogs: ["movie/popular"],
+    });
+  });
+
+  it("drops addon-specific settings when the new link is another addon", async () => {
+    const { engine } = await engineWith(routes());
+    await engine.install(MOVIES_URL);
+    await engine.update(MOVIES_URL, {
+      customName: "Mine",
+      disabledResources: ["stream"],
+    });
+    await engine.replace(MOVIES_URL, KITSU_URL);
+    const [addon] = engine.list();
+    expect(addon?.manifest.id).toBe("org.kitsu");
+    expect(addon?.customName).toBeUndefined();
+    expect(addon?.disabledResources).toBeUndefined();
+  });
+
+  it("refuses to replace a link with one another addon uses", async () => {
+    const { engine, urls } = await threeInstalled();
+    await expect(engine.replace(MOVIES_URL, EXTRAS_URL)).rejects.toMatchObject({
+      reason: "duplicate",
+    });
+    expect(urls()).toEqual([MOVIES_URL, EXTRAS_URL, KITSU_URL]);
+  });
+
+  it("restores a removed addon to its place with its settings", async () => {
+    const { engine, urls } = await threeInstalled();
+    await engine.update(EXTRAS_URL, { customName: "Mine" });
+    const removed = engine.list()[1]!;
+    await engine.remove(EXTRAS_URL);
+    await engine.restore(removed, 1);
+    await engine.restore(removed, 1); // already back: no duplicate
+    expect(urls()).toEqual([MOVIES_URL, EXTRAS_URL, KITSU_URL]);
+    expect(engine.list()[1]?.customName).toBe("Mine");
   });
 });

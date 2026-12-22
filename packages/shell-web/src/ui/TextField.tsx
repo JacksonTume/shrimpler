@@ -49,6 +49,9 @@ export function TextField({
   const { ref, focused, focusSelf } = useFocusable<object, HTMLInputElement>({
     focusKey,
     onFocus: () => ref.current?.focus(),
+    // Give DOM focus back too. Otherwise Enter on the button moved to would
+    // also submit this field's form.
+    onBlur: () => ref.current?.blur(),
     onArrowPress: (direction) => {
       if (direction === "left") return edges.current.atStart;
       if (direction === "right") return edges.current.atEnd;

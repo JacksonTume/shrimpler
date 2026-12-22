@@ -621,10 +621,10 @@ presentation layer renames.
 
 ```
 CORE (internal, accurate)     →   USER-FACING LABEL (labels module)
-  Addon / manifest URL             "Source" / "Manifest Playlist"
+  Addon / manifest URL             "Add-on" / "Add-on link" (ADR-0021)
   catalog resource                 "Menu" / browsable rows
   stream resource                  "Sources"
-  installAddon(manifestUrl)        "Add a Playlist"
+  installAddon(manifestUrl)        "Add"
 ```
 
 Audit the labels module before every store submission.

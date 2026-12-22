@@ -8,7 +8,10 @@ export type {
   DrmConfig,
 } from "./sources";
 export type {
+  AddonBehaviorHints,
   AddonManifest,
+  AddonPreview,
+  AddonSettings,
   ResourceName,
   ResourceObject,
   CatalogDef,

@@ -1,193 +1,199 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Unit test for the useAddonManager view-model against a fake, array-backed
-// AddonEngine. Verifies list seeding, refresh-after-mutation, the neutral
-// error path (AddonInstallError → label, list unchanged), and the double-submit
-// guard — without touching the real engine or storage.
+// useAddonManager over the real addon engine, with an in-memory store and a
+// table of manifests standing in for the network. The engine's own rules are
+// tested in core; this covers list syncing, questions, notices, error labels
+// and the double-submit guard.
 
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import type { ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { AddonInstallError } from "@shrimpler/core";
-import type { AddonEngine, Core, InstalledAddon } from "@shrimpler/core";
+import { describe, expect, it } from "vitest";
+import { createAddonEngine } from "@shrimpler/core";
+import type { Core, HttpAdapter, StorageAdapter } from "@shrimpler/core";
 import { CoreProvider } from "../context/core-context";
 import { labels } from "../labels/index";
 import { useAddonManager } from "./use-addon-manager";
 
-const BAD_URL = "https://bad.example/manifest.json";
+const A = "https://a.example/manifest.json";
+const A2 = "https://a.example/cfg/manifest.json";
+const B = "https://b.example/manifest.json";
 
-function makeAddon(manifestUrl: string, enabled = true): InstalledAddon {
+const manifest = (id: string, extra: object = {}) => ({
+  id,
+  name: id.toUpperCase(),
+  version: "1.0.0",
+  resources: ["stream"],
+  types: ["movie"],
+  ...extra,
+});
+
+function memoryStorage(): StorageAdapter {
+  const store = new Map<string, unknown>();
   return {
-    manifestUrl,
-    enabled,
-    addedAt: 0,
-    manifest: {
-      id: manifestUrl,
-      name: `Addon ${manifestUrl}`,
-      version: "1.0.0",
-      resources: ["stream"],
-      types: ["movie"],
-      catalogs: [],
+    get: <T,>(key: string) => Promise.resolve((store.get(key) ?? null) as T),
+    set: (key, value) => {
+      store.set(key, structuredClone(value));
+      return Promise.resolve();
     },
+    delete: (key) => {
+      store.delete(key);
+      return Promise.resolve();
+    },
+    keys: () => Promise.resolve([...store.keys()]),
   };
 }
 
-/** Array-backed AddonEngine; throws AddonInstallError for the sentinel URL. */
-function createFakeEngine(seed: InstalledAddon[] = []): AddonEngine {
-  let installed = seed.map((a) => ({ ...a }));
-  return {
-    install: (manifestUrl: string) => {
-      if (manifestUrl === BAD_URL) {
-        return Promise.reject(new AddonInstallError("boom", manifestUrl));
-      }
-      const entry = makeAddon(manifestUrl);
-      installed = [...installed, entry];
-      return Promise.resolve({ ...entry });
-    },
-    remove: (manifestUrl: string) => {
-      installed = installed.filter((a) => a.manifestUrl !== manifestUrl);
-      return Promise.resolve();
-    },
-    setEnabled: (manifestUrl: string, enabled: boolean) => {
-      installed = installed.map((a) =>
-        a.manifestUrl === manifestUrl ? { ...a, enabled } : a,
-      );
-      return Promise.resolve();
-    },
-    list: () => installed.map((a) => ({ ...a })),
-    getCatalog: () => Promise.resolve([]),
-    getCatalogFrom: () => Promise.resolve([]),
-    getCatalogGenres: () => Promise.resolve([]),
-    getMeta: () => Promise.resolve(null),
-    getStreams: () => Promise.resolve([]),
-    getSubtitles: () => Promise.resolve([]),
+async function setup(preinstalled: string[] = []) {
+  const table: Record<string, unknown> = {
+    [A]: manifest("a"),
+    [A2]: manifest("a"),
+    [B]: manifest("b"),
   };
-}
-
-function renderManager(engine: AddonEngine) {
+  const calls: string[] = [];
+  const get: HttpAdapter["get"] = (url) => {
+    calls.push(url);
+    const ok = url in table;
+    return Promise.resolve({
+      ok,
+      status: ok ? 200 : 404,
+      text: () => Promise.resolve(""),
+      json: <T,>() => Promise.resolve(table[url] as T),
+    });
+  };
+  const engine = await createAddonEngine({
+    http: { get, post: get },
+    storage: memoryStorage(),
+  });
+  for (const url of preinstalled) {
+    await engine.install(url);
+  }
+  calls.length = 0;
   const core = { addons: engine } as unknown as Core;
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(CoreProvider, { core, children });
-  return renderHook(() => useAddonManager(), { wrapper });
+  const { result } = renderHook(() => useAddonManager(), { wrapper });
+  const urls = () => result.current.addons.map((a) => a.manifestUrl);
+  return { result, table, calls, urls };
 }
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
 describe("useAddonManager", () => {
-  it("seeds the list synchronously from engine.list()", () => {
-    const { result } = renderManager(
-      createFakeEngine([makeAddon("https://a.example/manifest.json")]),
-    );
-    expect(result.current.addons).toHaveLength(1);
+  it("seeds the list synchronously from the engine", async () => {
+    const { result, urls } = await setup([A]);
+    expect(urls()).toEqual([A]);
     expect(result.current.installError).toBeNull();
     expect(result.current.isInstalling).toBe(false);
   });
 
-  it("installs by URL and refreshes the list", async () => {
-    const { result } = renderManager(createFakeEngine());
-
+  it("adds a link in one step, fetching once, and says so", async () => {
+    const { result, urls, calls } = await setup();
+    let ok: boolean | undefined;
     await act(async () => {
-      const ok = await result.current.addByUrl(
-        "https://ok.example/manifest.json",
-      );
-      expect(ok).toBe(true);
+      ok = await result.current.submitLink("a.example");
     });
-
-    expect(result.current.addons).toHaveLength(1);
-    expect(result.current.addons[0]?.manifestUrl).toBe(
-      "https://ok.example/manifest.json",
-    );
-    expect(result.current.installError).toBeNull();
-    expect(result.current.isInstalling).toBe(false);
+    expect(ok).toBe(true);
+    expect(urls()).toEqual([A]);
+    expect(calls).toEqual([A]);
+    expect(result.current.notice?.kind).toBe("added");
   });
 
-  it("surfaces a neutral label on AddonInstallError and leaves the list unchanged", async () => {
-    const { result } = renderManager(createFakeEngine());
+  it("reports a link that is already installed as refreshed, not added", async () => {
+    const { result, urls } = await setup([A]);
+    await act(async () => void (await result.current.submitLink(A)));
+    expect(urls()).toEqual([A]);
+    expect(result.current.question).toBeNull();
+    expect(result.current.notice?.kind).toBe("refreshed");
+  });
 
+  it.each([
+    ["nonsense", labels.addonErrorInvalidLink],
+    ["https://gone.example/manifest.json", labels.addonErrorUnreachable],
+    ["https://page.example/manifest.json", labels.addonErrorNotAnAddon],
+  ])("explains why %s failed", async (link, message) => {
+    const { result, table, urls } = await setup();
+    table["https://page.example/manifest.json"] = { hello: true };
+    let ok: boolean | undefined;
     await act(async () => {
-      const ok = await result.current.addByUrl(BAD_URL);
-      expect(ok).toBe(false);
+      ok = await result.current.submitLink(link);
     });
-
-    expect(result.current.installError).toBe(labels.addSourceError);
-    expect(result.current.addons).toHaveLength(0);
-
+    expect(ok).toBe(false);
+    expect(result.current.installError).toBe(message);
+    expect(urls()).toEqual([]);
     act(() => result.current.clearError());
     expect(result.current.installError).toBeNull();
   });
 
-  it("removes and toggles enabled, refreshing the list each time", async () => {
-    const url = "https://a.example/manifest.json";
-    const { result } = renderManager(createFakeEngine([makeAddon(url)]));
+  it("asks before adding a second copy, and can update the first instead", async () => {
+    const { result, urls } = await setup([A, B]);
+    await act(async () => void (await result.current.submitLink(A2)));
+    expect(result.current.question).toMatchObject({ kind: "similar" });
+    expect(urls()).toEqual([A, B]);
+    await act(() => result.current.updateExisting(A));
+    expect(urls()).toEqual([A2, B]);
+    expect(result.current.question).toBeNull();
+    expect(result.current.notice?.kind).toBe("replaced");
+  });
 
-    await act(async () => {
-      await result.current.setEnabled(url, false);
+  it("asks when setup is required, and can add anyway", async () => {
+    const { result, table, urls } = await setup();
+    table[A] = manifest("a", {
+      behaviorHints: { configurationRequired: true },
     });
+    await act(async () => void (await result.current.submitLink(A)));
+    expect(result.current.question).toMatchObject({ kind: "setup" });
+    expect(urls()).toEqual([]);
+    await act(() => result.current.addAnyway());
+    expect(urls()).toEqual([A]);
+  });
+
+  it("removes with undo, back in the same place", async () => {
+    const { result, urls } = await setup([A, B]);
+    await act(() => result.current.remove(A));
+    expect(urls()).toEqual([B]);
+    expect(result.current.notice?.kind).toBe("removed");
+    await act(() => result.current.undoRemove());
+    expect(urls()).toEqual([A, B]);
+    expect(result.current.notice).toBeNull();
+  });
+
+  it("syncs the list after toggling, updating and moving", async () => {
+    const { result, urls } = await setup([A, B]);
+    await act(() => result.current.setEnabled(A, false));
     expect(result.current.addons[0]?.enabled).toBe(false);
-
-    await act(async () => {
-      await result.current.remove(url);
-    });
-    expect(result.current.addons).toHaveLength(0);
+    await act(() => result.current.update(A, { customName: "Mine" }));
+    expect(result.current.addons[0]?.customName).toBe("Mine");
+    await act(() => result.current.move(A, 1));
+    expect(urls()).toEqual([B, A]);
   });
 
-  it("ignores a concurrent second install (double-submit guard)", async () => {
-    const engine = createFakeEngine();
-    const installSpy = vi.spyOn(engine, "install");
-    const { result } = renderManager(engine);
-
+  it("returns a label when a new link can't be used", async () => {
+    const { result } = await setup([A, B]);
+    let outcome: unknown;
     await act(async () => {
-      const first = result.current.addByUrl("https://ok.example/manifest.json");
-      const second = result.current.addByUrl(
-        "https://ok2.example/manifest.json",
-      );
-      const [a, b] = await Promise.all([first, second]);
-      // Exactly one wins; the other is rejected by the guard.
-      expect([a, b].filter(Boolean)).toHaveLength(1);
+      outcome = await result.current.changeLink(A, B);
     });
-
-    expect(installSpy).toHaveBeenCalledTimes(1);
-    expect(result.current.addons).toHaveLength(1);
+    expect(outcome).toEqual({ ok: false, error: labels.addonErrorDuplicate });
   });
 
-  it("toggles isInstalling around an install", async () => {
-    // A deferred install lets us observe the pending state mid-flight.
-    let resolveInstall: (() => void) | undefined;
-    let installed: InstalledAddon[] = [];
-    const gated: AddonEngine = {
-      install: (url: string) =>
-        new Promise((resolve) => {
-          resolveInstall = () => {
-            const entry = makeAddon(url);
-            installed = [...installed, entry];
-            resolve({ ...entry });
-          };
-        }),
-      remove: () => Promise.resolve(),
-      setEnabled: () => Promise.resolve(),
-      list: () => installed.map((a) => ({ ...a })),
-      getCatalog: () => Promise.resolve([]),
-      getCatalogFrom: () => Promise.resolve([]),
-      getCatalogGenres: () => Promise.resolve([]),
-      getMeta: () => Promise.resolve(null),
-      getStreams: () => Promise.resolve([]),
-      getSubtitles: () => Promise.resolve([]),
-    };
-    const { result } = renderManager(gated);
+  it("checks every addon independently", async () => {
+    const { result, table } = await setup([A, B]);
+    delete table[B];
+    await act(() => result.current.check());
+    expect(result.current.checks).toEqual({ [A]: "ok", [B]: "failed" });
+  });
 
-    let pending: Promise<boolean>;
+  it("ignores a second add while one is running", async () => {
+    const { result, calls, urls } = await setup();
+    let outcomes: boolean[] = [];
     act(() => {
-      pending = result.current.addByUrl("https://ok.example/manifest.json");
+      void Promise.all([
+        result.current.addByUrl(A),
+        result.current.addByUrl(B),
+      ]).then((r) => (outcomes = r));
     });
-    await waitFor(() => expect(result.current.isInstalling).toBe(true));
-
-    await act(async () => {
-      resolveInstall?.();
-      await pending;
-    });
+    expect(result.current.isInstalling).toBe(true);
+    await waitFor(() => expect(outcomes).toEqual([true, false]));
+    expect(calls).toEqual([A]);
+    expect(urls()).toEqual([A]);
     expect(result.current.isInstalling).toBe(false);
-    expect(result.current.addons).toHaveLength(1);
   });
 });

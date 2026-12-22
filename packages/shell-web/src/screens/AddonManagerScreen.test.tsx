@@ -1,103 +1,126 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Integration test for the addon manager screen: drives the add form, list
-// toggle/remove, and the neutral error path against a fake Core, with the real
-// focus + back engines initialized (useFocusable/useBackHandler require them).
+// Integration test for the add-on manager screen over the real addon engine
+// (in-memory store, a table of manifests for the network), with the real focus
+// + back engines initialized (useFocusable/useBackHandler require them).
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreProvider, labels } from "@shrimpler/shared-ui";
-import { AddonInstallError } from "@shrimpler/core";
-import type {
-  AddonEngine,
-  Core,
-  InstalledAddon,
-  IptvService,
-} from "@shrimpler/core";
+import { createAddonEngine } from "@shrimpler/core";
+import type { Core, HttpAdapter, StorageAdapter } from "@shrimpler/core";
 import {
   destroyFocusEngine,
+  getCurrentFocusKey,
   initBackHandling,
   initFocusEngine,
+  setFocus,
 } from "../focus";
 import { AddonManagerScreen } from "./AddonManagerScreen";
 
-const BAD_URL = "https://bad.example/manifest.json";
+const ALPHA = "https://alpha.example/manifest.json";
+const ALPHA_NEW = "https://alpha.example/secret-key/manifest.json";
+const BETA = "https://beta.example/manifest.json";
+const SETUP = "https://setup.example/manifest.json";
 
-function makeAddon(manifestUrl: string, name: string): InstalledAddon {
-  return {
-    manifestUrl,
-    enabled: true,
-    addedAt: 0,
-    manifest: {
-      id: manifestUrl,
-      name,
-      version: "1.0.0",
-      resources: ["stream"],
-      types: ["movie"],
-      catalogs: [],
-    },
-  };
-}
+const MANIFESTS: Record<string, object> = {
+  [ALPHA]: {
+    id: "alpha",
+    name: "Alpha",
+    version: "1.0.0",
+    description: "Lists things.",
+    resources: ["catalog", "stream"],
+    types: ["movie"],
+    catalogs: [
+      { type: "movie", id: "top", name: "Top" },
+      {
+        type: "movie",
+        id: "find",
+        name: "Find",
+        extra: [{ name: "search", isRequired: true }],
+      },
+    ],
+  },
+  [BETA]: {
+    id: "beta",
+    name: "Beta",
+    version: "1.0.0",
+    resources: ["subtitles"],
+    types: ["movie", "series"],
+  },
+  [SETUP]: {
+    id: "setup",
+    name: "Needy",
+    version: "1.0.0",
+    resources: ["stream"],
+    types: ["movie"],
+    behaviorHints: { configurable: true, configurationRequired: true },
+  },
+};
+MANIFESTS[ALPHA_NEW] = MANIFESTS[ALPHA]!;
 
-function createFakeEngine(seed: InstalledAddon[] = []): AddonEngine {
-  let installed = seed.map((a) => ({ ...a }));
+function memoryStorage(): StorageAdapter {
+  const store = new Map<string, unknown>();
   return {
-    install: (manifestUrl: string) => {
-      if (manifestUrl === BAD_URL) {
-        return Promise.reject(new AddonInstallError("boom", manifestUrl));
-      }
-      const entry = makeAddon(manifestUrl, `Source ${installed.length + 1}`);
-      installed = [...installed, entry];
-      return Promise.resolve({ ...entry });
-    },
-    remove: (manifestUrl: string) => {
-      installed = installed.filter((a) => a.manifestUrl !== manifestUrl);
+    get: <T,>(key: string) => Promise.resolve((store.get(key) ?? null) as T),
+    set: (key, value) => {
+      store.set(key, structuredClone(value));
       return Promise.resolve();
     },
-    setEnabled: (manifestUrl: string, enabled: boolean) => {
-      installed = installed.map((a) =>
-        a.manifestUrl === manifestUrl ? { ...a, enabled } : a,
-      );
+    delete: (key) => {
+      store.delete(key);
       return Promise.resolve();
     },
-    list: () => installed.map((a) => ({ ...a })),
-    getCatalog: () => Promise.resolve([]),
-    getCatalogFrom: () => Promise.resolve([]),
-    getCatalogGenres: () => Promise.resolve([]),
-    getMeta: () => Promise.resolve(null),
-    getStreams: () => Promise.resolve([]),
-    getSubtitles: () => Promise.resolve([]),
+    keys: () => Promise.resolve([...store.keys()]),
   };
 }
 
-function createFakeIptv(): IptvService {
-  return {
-    listPlaylists: () => Promise.resolve([]),
-    addPlaylist: () => Promise.resolve(),
-    removePlaylist: () => Promise.resolve(),
-    listXtreamAccounts: () => Promise.resolve([]),
-    addXtreamAccount: () => Promise.resolve(),
-    removeXtreamAccount: () => Promise.resolve(),
-    refresh: () => Promise.resolve({ changed: false }),
+async function renderScreen(preinstalled: string[] = []) {
+  const get: HttpAdapter["get"] = (url) => {
+    const body = MANIFESTS[url];
+    return Promise.resolve({
+      ok: body !== undefined,
+      status: body !== undefined ? 200 : 404,
+      text: () => Promise.resolve(""),
+      json: <T,>() => Promise.resolve(body as T),
+    });
   };
-}
-
-function renderScreen(engine: AddonEngine) {
-  const core = { addons: engine, iptv: createFakeIptv() } as unknown as Core;
-  return render(
-    <CoreProvider core={core}>
+  const engine = await createAddonEngine({
+    http: { get, post: get },
+    storage: memoryStorage(),
+  });
+  for (const url of preinstalled) {
+    await engine.install(url);
+  }
+  const onNavigate = vi.fn();
+  render(
+    <CoreProvider core={{ addons: engine } as unknown as Core}>
       <AddonManagerScreen
-        onNavigate={() => {}}
+        onNavigate={onNavigate}
         reloadCore={() => Promise.resolve()}
       />
     </CoreProvider>,
   );
+  return { engine, onNavigate };
 }
+
+const button = (name: string) => screen.getByRole("button", { name });
+const press = (name: string) => fireEvent.click(button(name));
+const addLink = (value: string) => {
+  fireEvent.change(screen.getByLabelText(labels.addonLink), {
+    target: { value },
+  });
+  press(labels.addSourceButton);
+};
+const rows = () =>
+  screen.getAllByRole("listitem").map((row) => row.dataset["source"]);
 
 describe("AddonManagerScreen", () => {
   let disposeBack: () => void;
@@ -109,63 +132,133 @@ describe("AddonManagerScreen", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     disposeBack();
     destroyFocusEngine();
   });
 
-  it("shows the empty state when no sources are installed", () => {
-    renderScreen(createFakeEngine());
+  it("adds from a loose link and says what the add-on does", async () => {
+    await renderScreen();
     expect(screen.getByText(labels.emptySources)).toBeDefined();
-  });
-
-  it("adds a source by URL and lists it", async () => {
-    renderScreen(createFakeEngine());
-
-    fireEvent.change(screen.getByLabelText(labels.playlistUrl), {
-      target: { value: "https://ok.example/manifest.json" },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: labels.addSourceButton }),
-    );
-
-    await waitFor(() => expect(screen.getByText("Source 1")).toBeDefined());
+    addLink("alpha.example");
+    await screen.findByText("Movies · Browse and search, Playback");
+    expect(screen.getByRole("status").textContent).toBe("Added Alpha");
     expect(screen.queryByText(labels.emptySources)).toBeNull();
   });
 
-  it("shows the neutral error label on a failed add and keeps the list empty", async () => {
-    renderScreen(createFakeEngine());
-
-    fireEvent.change(screen.getByLabelText(labels.playlistUrl), {
-      target: { value: BAD_URL },
-    });
-    fireEvent.click(
-      screen.getByRole("button", { name: labels.addSourceButton }),
-    );
-
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toBe(labels.addSourceError),
-    );
-    expect(screen.getByText(labels.emptySources)).toBeDefined();
+  it("explains a failed add and keeps the text to fix", async () => {
+    await renderScreen();
+    addLink("https://gone.example");
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe(labels.addonErrorUnreachable);
+    expect(
+      screen.getByLabelText<HTMLInputElement>(labels.addonLink).value,
+    ).toBe("https://gone.example");
   });
 
-  it("toggles and removes an installed source", async () => {
-    renderScreen(
-      createFakeEngine([
-        makeAddon("https://a.example/manifest.json", "My Source"),
-      ]),
+  it("offers to update when the same add-on comes with a new link", async () => {
+    await renderScreen([ALPHA, BETA]);
+    addLink(ALPHA_NEW);
+    await screen.findByText(`Alpha ${labels.addonSimilarTitle}`);
+    press(labels.addonUpdateExisting);
+    await waitFor(() => expect(rows()).toEqual([ALPHA_NEW, BETA]));
+  });
+
+  it("sends the user to the setup page when one is required", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    const { engine } = await renderScreen();
+    addLink(SETUP);
+    await screen.findByText(`Needy ${labels.addonSetupTitle}`);
+    press(labels.addonOpenSetup);
+    expect(open).toHaveBeenCalledWith(
+      "https://setup.example/configure",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    expect(engine.list()).toEqual([]);
+  });
+
+  it("turns an add-on off and on", async () => {
+    await renderScreen([ALPHA]);
+    press(`${labels.disableSource}: Alpha`);
+    await screen.findByText(labels.addonOff);
+    press(`${labels.enableSource}: Alpha`);
+    await waitFor(() => expect(screen.queryByText(labels.addonOff)).toBeNull());
+  });
+
+  it("reorders, moving focus off an arrow that just got disabled", async () => {
+    await renderScreen([ALPHA, BETA]);
+    press(`${labels.moveUp}: Beta`);
+    await waitFor(() => expect(rows()).toEqual([BETA, ALPHA]));
+    await waitFor(() =>
+      expect(getCurrentFocusKey()).toBe(`ADDON_DOWN_${BETA}`),
+    );
+  });
+
+  it("edits uses, home rows and the name", async () => {
+    const { engine } = await renderScreen([ALPHA]);
+    press(`${labels.addonEdit}: Alpha`);
+    expect(screen.getByText("Lists things.")).toBeDefined();
+
+    // Only catalogs that can be home rows are offered.
+    const homeRows = within(
+      screen.getByRole("group", { name: labels.addonHomeRows }),
+    ).getAllByRole("button");
+    expect(homeRows).toHaveLength(1);
+    fireEvent.click(homeRows[0]!);
+    await waitFor(() =>
+      expect(engine.list()[0]?.hiddenCatalogs).toEqual(["movie/top"]),
     );
 
-    // Enabled → shows Disable; click it → flips to Enable.
-    fireEvent.click(screen.getByRole("button", { name: labels.disableSource }));
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: labels.enableSource }),
-      ).toBeDefined(),
-    );
+    press(labels.addonResourceNames.stream);
+    await screen.findByText("Movies · Browse and search");
 
-    fireEvent.click(screen.getByRole("button", { name: labels.removeSource }));
+    fireEvent.change(screen.getByLabelText(labels.addonName), {
+      target: { value: "Mine" },
+    });
+    press(labels.addonNameSave);
+    await screen.findByText("Mine");
+  });
+
+  it("changes the link without closing the panel or showing the full link", async () => {
+    await renderScreen([ALPHA]);
+    press(`${labels.addonEdit}: Alpha`);
+    fireEvent.change(screen.getByLabelText(labels.addonNewLink), {
+      target: { value: ALPHA_NEW },
+    });
+    press(labels.addonNewLinkSave);
+    await waitFor(() => expect(rows()).toEqual([ALPHA_NEW]));
+    expect(button(`${labels.addonDone}: Alpha`)).toBeDefined();
+    expect(document.body.textContent).not.toContain("secret-key");
+  });
+
+  it("lets go of the text field when focus moves to a button", async () => {
+    await renderScreen([ALPHA]);
+    const field = screen.getByLabelText(labels.addonLink);
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    // Otherwise Enter on that button would also submit the field's form.
+    await act(async () => void (await setFocus(`ADDON_EDIT_${ALPHA}`)));
+    await waitFor(() => expect(document.activeElement).not.toBe(field));
+  });
+
+  it("removes with undo", async () => {
+    await renderScreen([ALPHA, BETA]);
+    press(`${labels.addonEdit}: Alpha`);
+    press(labels.removeSource);
+    await waitFor(() => expect(rows()).toEqual([BETA]));
+    press(labels.undo);
+    await waitFor(() => expect(rows()).toEqual([ALPHA, BETA]));
+  });
+
+  it("Back closes an open panel before leaving", async () => {
+    const { onNavigate } = await renderScreen([ALPHA]);
+    press(`${labels.addonEdit}: Alpha`);
+    fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() =>
-      expect(screen.getByText(labels.emptySources)).toBeDefined(),
+      expect(button(`${labels.addonEdit}: Alpha`)).toBeDefined(),
     );
+    expect(onNavigate).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onNavigate).toHaveBeenCalledWith({ screen: "home" });
   });
 });
