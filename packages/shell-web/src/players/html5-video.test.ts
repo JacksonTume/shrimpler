@@ -434,4 +434,36 @@ describe("Html5VideoPlayerAdapter addon subtitles", () => {
     await vi.waitFor(() => expect(fetchText).toHaveBeenCalledTimes(2));
     adapter.destroy();
   });
+
+  it("goes back to Off when the picked file can't be loaded", async () => {
+    const adapter = new Html5VideoPlayerAdapter({
+      fetchText: () => Promise.reject(new Error("CORS")),
+    });
+    adapter.addExternalSubtitles([{ id: "x", label: "X", url: "u" }]);
+    adapter.selectSubtitle("x");
+    expect(adapter.getState().activeSubtitleTrackId).toBe("x");
+    await vi.waitFor(() =>
+      expect(adapter.getState().activeSubtitleTrackId).toBeNull(),
+    );
+    adapter.destroy();
+  });
+});
+
+describe("Html5VideoPlayerAdapter autoplay fallback", () => {
+  it.each([
+    ["NotAllowedError", true],
+    ["AbortError", false],
+  ])("on %s, muted becomes %s", async (name, muted) => {
+    const adapter = new Html5VideoPlayerAdapter();
+    const play = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("", name))
+      .mockResolvedValue(undefined);
+    adapter.element.play = play;
+    adapter.play();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(adapter.element.muted).toBe(muted);
+    expect(play).toHaveBeenCalledTimes(muted ? 2 : 1);
+    adapter.destroy();
+  });
 });

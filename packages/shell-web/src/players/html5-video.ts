@@ -41,6 +41,8 @@ interface ExternalEntry {
   info: ExternalSubtitle;
   /** The TextTrack once its <track> is attached; undefined until picked. */
   track?: TextTrack;
+  /** Seconds the cues are shifted by (positive = shown later). */
+  delaySec?: number;
   loading?: Promise<TextTrack | undefined>;
 }
 
@@ -179,6 +181,7 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
     this.on_("play", () => this.syncStatus());
     this.on_("playing", () => this.syncStatus());
     this.on_("pause", () => this.syncStatus());
+    this.on_("seeked", () => this.syncStatus()); // e.g. back from "ended"
     this.on_("canplay", () => this.syncStatus());
     this.on_("waiting", () => this.emit("buffering", { status: "buffering" }));
     this.on_("timeupdate", () =>
@@ -318,12 +321,19 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
         el.kind = "subtitles";
         el.label = entry.info.label;
         if (entry.info.lang !== undefined) el.srclang = entry.info.lang;
+        // Cues exist only once the file is parsed; apply any shift then.
+        el.addEventListener("load", () => this.applyDelay(entry));
         el.src = url;
         this.video.appendChild(el);
         entry.track = el.track;
         return el.track;
       } catch (error) {
         entry.loading = undefined; // allow a retry
+        // Superseded by another pick (or torn down): nothing to report.
+        if (this.state.activeSubtitleTrackId !== entry.info.id) {
+          return undefined;
+        }
+        this.emit("tracks", { activeSubtitleTrackId: null });
         this.emit("error", {
           error: {
             code: "SUBTITLE_LOAD",
@@ -336,6 +346,35 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
       }
     })();
     return entry.loading;
+  }
+
+  /** Cue times as authored, so a shift is always measured from the file. */
+  private readonly authored = new WeakMap<TextTrackCue, [number, number]>();
+
+  private applyDelay(entry: ExternalEntry): void {
+    const delay = entry.delaySec ?? 0;
+    for (const cue of Array.from(entry.track?.cues ?? [])) {
+      let times = this.authored.get(cue);
+      if (times === undefined) {
+        if (delay === 0) continue;
+        times = [cue.startTime, cue.endTime];
+        this.authored.set(cue, times);
+      }
+      cue.startTime = Math.max(0, times[0] + delay);
+      cue.endTime = Math.max(0, times[1] + delay);
+    }
+  }
+
+  /**
+   * Shift an addon subtitle file against the video (positive = later). Returns
+   * false for tracks inside the media file, whose cues arrive as they play.
+   */
+  setSubtitleDelay(trackId: string, delaySec: number): boolean {
+    const entry = this.external.get(trackId);
+    if (entry === undefined) return false;
+    entry.delaySec = delaySec;
+    this.applyDelay(entry);
+    return true;
   }
 
   private emit(event: PlayerEventName, payload: PlayerEventPayload = {}): void {
@@ -477,7 +516,10 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
   }
 
   play(): void {
-    void this.video.play().catch(() => {
+    void this.video.play().catch((error: unknown) => {
+      // Only the autoplay policy calls for muting. A pause or a new source also
+      // rejects play() (AbortError), and must not silence the video.
+      if ((error as Error | undefined)?.name !== "NotAllowedError") return;
       // Autoplay policy blocked an unmuted start — common for live, which begins
       // playing without a fresh user gesture. Retry muted (always permitted) so
       // the picture appears (and mpegts.js's stall-jumper can seek to the live

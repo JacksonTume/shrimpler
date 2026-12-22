@@ -4,6 +4,7 @@
 // remembered across mounts, the M shortcut, and the addon subtitles menu.
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,7 +12,12 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CoreProvider, labels } from "@shrimpler/shared-ui";
+import {
+  CONTROLS_IDLE_MS,
+  CoreProvider,
+  SKIP_SETTLE_MS,
+  labels,
+} from "@shrimpler/shared-ui";
 import type { Core, PlayableSource } from "@shrimpler/core";
 import {
   destroyFocusEngine,
@@ -57,6 +63,36 @@ function renderPlayer(core: Core, next?: Route, onNavigate = vi.fn()) {
   return onNavigate;
 }
 
+/** The focus engine queues its work as promises; let it finish. */
+const settle = () => act(async () => {});
+
+async function press(key: string): Promise<void> {
+  // The focus engine reads the legacy keyCode.
+  const keyCode = { ArrowLeft: 37, ArrowRight: 39 }[key];
+  fireEvent.keyDown(window, { key, code: key, keyCode });
+  fireEvent.keyUp(window, { key, code: key, keyCode });
+  await settle();
+}
+
+/** Mount the player with its <video> posing as 100 s into a playing file. */
+function playableVideo() {
+  renderPlayer(fakeCore());
+  const video = document.querySelector("video")!;
+  const play = vi.fn(() => Promise.resolve());
+  const pause = vi.fn();
+  Object.defineProperties(video, {
+    duration: { value: 1000, configurable: true },
+    paused: { value: false, configurable: true },
+    readyState: { value: 4, configurable: true },
+    currentTime: { value: 100, writable: true, configurable: true },
+    play: { value: play },
+    pause: { value: pause },
+  });
+  fireEvent(video, new Event("loadedmetadata"));
+  const root = document.querySelector<HTMLElement>("main")!;
+  return { video, play, pause, root };
+}
+
 describe("PlaybackScreen controls", () => {
   let disposeBack: () => void;
   beforeEach(() => {
@@ -68,6 +104,7 @@ describe("PlaybackScreen controls", () => {
     cleanup();
     disposeBack();
     destroyFocusEngine();
+    vi.unstubAllGlobals();
   });
 
   it("labels every control and shows the title", () => {
@@ -79,9 +116,10 @@ describe("PlaybackScreen controls", () => {
     expect(
       screen.getByRole("button", { name: labels.fullscreen }),
     ).toBeDefined();
-    // No next episode for a movie, no CC without any subtitles.
-    expect(screen.queryByText(new RegExp(labels.nextEpisode))).toBeNull();
-    expect(screen.queryByRole("button", { name: labels.subtitles })).toBeNull();
+    // No next episode for a movie.
+    expect(
+      screen.queryByRole("button", { name: labels.nextEpisode }),
+    ).toBeNull();
   });
 
   it("mutes with the M key and remembers it for the next mount", () => {
@@ -96,7 +134,7 @@ describe("PlaybackScreen controls", () => {
     expect(video.muted).toBe(true);
   });
 
-  it("offers addon subtitles by language name", async () => {
+  it("groups addon subtitles by language, then version", async () => {
     renderPlayer(
       fakeCore([
         { id: "1", lang: "en", url: "https://subs.example/1.srt" },
@@ -104,12 +142,94 @@ describe("PlaybackScreen controls", () => {
       ]),
     );
     fireEvent.click(
-      await screen.findByRole("button", { name: labels.subtitles }),
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
     );
-    const menu = screen.getByRole("dialog", { name: labels.subtitles });
-    expect(menu.textContent).toContain(labels.subtitlesOff);
-    expect(menu.textContent).toContain("English");
-    expect(menu.textContent).toContain("English 2");
+    const english = await screen.findByRole("radio", { name: /English/ });
+    expect(screen.getAllByRole("radio")).toHaveLength(2); // Off, English
+    fireEvent.click(english);
+    expect(
+      screen.getByRole("radio", { name: `${labels.subtitleVersion} 2` }),
+    ).toBeDefined();
+  });
+
+  it("turns subtitles on in the language used last time", async () => {
+    const subtitles = [
+      { id: "1", lang: "fra", url: "https://subs.example/1.srt" },
+      { id: "2", lang: "eng", url: "https://subs.example/2.srt" },
+    ];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    renderPlayer(fakeCore(subtitles));
+    const button = () =>
+      screen.getByRole("button", { name: labels.subtitlesAndAudio });
+    fireEvent.click(button());
+    fireEvent.click(await screen.findByRole("radio", { name: /English/ }));
+
+    cleanup();
+    renderPlayer(fakeCore(subtitles));
+    await waitFor(() =>
+      expect(button().getAttribute("aria-pressed")).toBe("true"),
+    );
+    expect(fetch).toHaveBeenLastCalledWith("https://subs.example/2.srt");
+  });
+
+  it("plays and pauses from a click on the picture", () => {
+    const { video, play, pause } = playableVideo();
+    fireEvent.click(document.querySelector("[data-player-picture]")!);
+    expect(pause).toHaveBeenCalledOnce();
+    Object.defineProperty(video, "paused", { value: true, configurable: true });
+    fireEvent.click(document.querySelector("[data-player-picture]")!);
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it("skips with Left/Right and hides the controls once idle", async () => {
+    vi.useFakeTimers();
+    try {
+      const { video, root } = playableVideo();
+      await settle();
+      act(() => vi.advanceTimersByTime(CONTROLS_IDLE_MS));
+      expect(root.dataset["controls"]).toBe("false");
+
+      // The same key does the same thing with the controls hidden.
+      await press("ArrowRight");
+      await press("ArrowRight");
+      expect(root.dataset["controls"]).toBe("true");
+      expect(video.currentTime).toBe(100);
+      act(() => vi.advanceTimersByTime(SKIP_SETTLE_MS));
+      expect(video.currentTime).toBe(120);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("offers another source, for the same item, when one can't be played", async () => {
+    const onNavigate = renderPlayer(fakeCore());
+    fireEvent(document.querySelector("video")!, new Event("error"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      labels.playbackError,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.chooseAnotherSource }),
+    );
+    expect(onNavigate).toHaveBeenCalledWith({
+      screen: "detail",
+      id: "tt1",
+      type: "movie",
+      autoPlay: "tt1",
+    });
+  });
+
+  it("offers to turn the sound on when the browser starts it muted", () => {
+    const { video } = playableVideo();
+    act(() => {
+      video.muted = true; // what the adapter's autoplay fallback does
+      video.dispatchEvent(new Event("volumechange"));
+    });
+    fireEvent.click(screen.getByRole("button", { name: labels.soundOff }));
+    expect(video.muted).toBe(false);
+    expect(screen.queryByRole("button", { name: labels.soundOff })).toBeNull();
   });
 
   it("shows Next episode once playback ends", async () => {

@@ -216,7 +216,7 @@ export const labels = {
   play: "Play",
   pause: "Pause",
   playbackLoading: "Loading…",
-  playbackError: "Could not play this. Please try again.",
+  playbackError: "Could not play this source.",
   // Live playback (§8, ADR-0006): a channel has no fixed duration, so no
   // seek/resume; a transient stall shows "Reconnecting…" while hls.js recovers.
   live: "Live",
@@ -235,6 +235,24 @@ export const labels = {
   audioTrack: "Audio",
   nextEpisode: "Next episode",
   closeMenu: "Close",
+  // Player interaction (ADR-0022).
+  skipBack: "Back 10 seconds",
+  skipForward: "Forward 10 seconds",
+  subtitlesAndAudio: "Subtitles and audio",
+  subtitlesNone: "No subtitles found for this title.",
+  subtitleVersion: "Version",
+  subtitleTiming: "Timing",
+  subtitlesEarlier: "Earlier",
+  subtitlesLater: "Later",
+  playbackSpeed: "Speed",
+  playbackSpeedNormal: "Normal",
+  resumedAt: "Resumed at",
+  startOver: "Start over",
+  watchAgain: "Watch again",
+  soundOff: "Sound is off. Turn it on",
+  tryAgain: "Try again",
+  playbackSlow: "This source is slow to respond.",
+  chooseAnotherSource: "Choose another source",
   resumeEpisode: "Resume",
   // EPG now/next (§8.2, ADR-0015): current + next programme on a live channel
   // card. Guide data is user-source-supplied (XMLTV); a channel with no matched

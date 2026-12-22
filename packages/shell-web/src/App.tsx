@@ -225,6 +225,7 @@ export function App({ reloadCore }: AppProps) {
         />
       ) : route.screen === "player" ? (
         <PlaybackScreen
+          key={route.contentId}
           onNavigate={navigate}
           source={route.source}
           contentId={route.contentId}

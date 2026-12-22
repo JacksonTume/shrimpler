@@ -74,3 +74,21 @@ export type {
   UseAddonCatalogResult,
 } from "./viewmodels/index";
 export type { DebridChoice, UseDebridSettingsResult } from "./viewmodels/index";
+
+export {
+  CONTROLS_IDLE_MS,
+  SKIP_SEC,
+  SKIP_SETTLE_MS,
+  formatTime,
+  groupSubtitles,
+  languageCode,
+  languageName,
+  skipStep,
+  useControlsVisibility,
+  useSeeker,
+} from "./player/index";
+export type {
+  SubtitleLanguage,
+  UseControlsVisibilityResult,
+  UseSeekerResult,
+} from "./player/index";
