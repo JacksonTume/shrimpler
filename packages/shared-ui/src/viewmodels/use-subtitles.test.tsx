@@ -24,7 +24,8 @@ describe("useSubtitles", () => {
     const { result } = renderHook(() => useSubtitles("tmdb:9:1:2", "series"), {
       wrapper: wrapper(core),
     });
-    await waitFor(() => expect(result.current).toHaveLength(1));
+    await waitFor(() => expect(result.current.tracks).toHaveLength(1));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(getSubtitles).toHaveBeenCalledWith("tt1:1:2", "series");
   });
 
@@ -37,13 +38,16 @@ describe("useSubtitles", () => {
     const off = renderHook(() => useSubtitles("tt1", "movie", false), {
       wrapper: wrapper(core),
     });
-    expect(off.result.current).toEqual([]);
+    expect(off.result.current).toEqual({ tracks: [], isLoading: false });
     expect(getSubtitles).not.toHaveBeenCalled();
 
     const failing = renderHook(() => useSubtitles("tt1", "movie"), {
       wrapper: wrapper(core),
     });
-    await waitFor(() => expect(getSubtitles).toHaveBeenCalled());
-    expect(failing.result.current).toEqual([]);
+    expect(failing.result.current.isLoading).toBe(true);
+    await waitFor(() =>
+      expect(failing.result.current).toEqual({ tracks: [], isLoading: false }),
+    );
+    expect(getSubtitles).toHaveBeenCalled();
   });
 });

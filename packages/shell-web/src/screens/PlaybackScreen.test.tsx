@@ -273,6 +273,24 @@ describe("PlaybackScreen controls", () => {
     expect([video.volume, video.muted]).toEqual([0.6, false]);
   });
 
+  it("lets a remote into a subtitles menu opened before they arrive", async () => {
+    let arrive: (subs: unknown[]) => void = () => {};
+    const core = fakeCore();
+    core.addons.getSubtitles = vi.fn(
+      () => new Promise<never>((resolve) => (arrive = resolve as never)),
+    );
+    renderPlayer(core);
+    await settle();
+    fireEvent.keyDown(window, { key: "c" });
+    await settle();
+    const off = screen.getByRole("radio", { name: labels.subtitlesOff });
+    expect(off.dataset["focused"]).toBe("true");
+    expect(screen.getByText(labels.subtitlesLoading)).toBeDefined();
+    await act(async () => arrive([{ id: "1", lang: "en", url: "u" }]));
+    expect(screen.getByRole("radio", { name: /English/ })).toBeDefined();
+    expect(off.dataset["focused"]).toBe("true");
+  });
+
   it("offers to turn the sound on when the browser starts it muted", () => {
     const { video } = playableVideo();
     act(() => {

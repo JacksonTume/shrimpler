@@ -58,6 +58,8 @@ export interface Playback {
   activeAudio: string | undefined;
   /** Shift of the active subtitles in seconds; null when it can't be shifted. */
   subtitleDelay: number | null;
+  /** Addons are still being asked for subtitles. */
+  subtitlesLoading: boolean;
   /** The last subtitle pick could not be loaded. */
   subtitleFailed: boolean;
   /** Where playback was resumed from, or null when it started at the top. */
@@ -139,6 +141,8 @@ export function usePlayback({
     element.volume = saved.volume;
     element.muted = saved.muted;
     wantsMuted.current = saved.muted;
+    setVolumeState(saved);
+    setSilenced(false);
     containerRef.current?.appendChild(element);
 
     resumedRef.current = false;
@@ -255,7 +259,11 @@ export function usePlayback({
   }, [resumePositionSec, durationSec, isLive]);
 
   // Offer addon subtitle files as they arrive (each is fetched when picked).
-  const addonSubtitles = useSubtitles(contentId, type, !isLive);
+  const { tracks: addonSubtitles, isLoading: subtitlesLoading } = useSubtitles(
+    contentId,
+    type,
+    !isLive,
+  );
   const files = useMemo(
     () =>
       addonSubtitles.map((sub) => ({
@@ -395,6 +403,7 @@ export function usePlayback({
       activeSubtitle !== null && isFile(activeSubtitle)
         ? (delays[activeSubtitle] ?? 0)
         : null,
+    subtitlesLoading,
     subtitleFailed,
     resumedAt,
     togglePlay,

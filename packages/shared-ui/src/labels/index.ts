@@ -238,6 +238,7 @@ export const labels = {
   skipBack: "Back 10 seconds",
   skipForward: "Forward 10 seconds",
   subtitlesAndAudio: "Subtitles and audio",
+  subtitlesLoading: "Looking for subtitles…",
   subtitlesNone: "No subtitles found for this title.",
   subtitleVersion: "Version",
   subtitleTiming: "Timing",

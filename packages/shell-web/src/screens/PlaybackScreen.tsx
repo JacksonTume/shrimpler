@@ -266,8 +266,11 @@ export function PlaybackScreen({
   };
 
   const { subtitleTracks, activeSubtitle } = playback;
+  // A channel usually has neither; anything else may still get subtitles.
+  const hasTracksMenu =
+    !isLive || subtitleTracks.length > 0 || playback.audioTracks.length > 1;
   const toggleSubtitles = useCallback(() => {
-    if (showCard) return; // nothing is playing, and a menu would cover the card
+    if (showCard || !hasTracksMenu) return; // nothing is playing, and a menu would cover the card
     if (activeSubtitle !== null) {
       pickSubtitle(null);
       showFlash("subtitles", labels.subtitlesOff);
@@ -286,7 +289,14 @@ export function PlaybackScreen({
     } else {
       setMenu("tracks"); // no language known yet: let them choose
     }
-  }, [showCard, activeSubtitle, subtitleTracks, pickSubtitle, showFlash]);
+  }, [
+    showCard,
+    hasTracksMenu,
+    activeSubtitle,
+    subtitleTracks,
+    pickSubtitle,
+    showFlash,
+  ]);
 
   // Back closes an open menu before it leaves the player.
   useBackHandler(menu !== null ? closeMenu : goBack);
@@ -502,6 +512,14 @@ export function PlaybackScreen({
         onPointerDownCapture={(event) => {
           pointerType.current = event.pointerType;
           setInput("pointer");
+        }}
+        onClickCapture={(event) => {
+          // Using a control keeps the controls up, even from a still mouse.
+          // The picture decides for itself (a tap there can hide them).
+          const onPicture =
+            event.target instanceof Element &&
+            event.target.closest("[data-player-picture]") !== null;
+          if (!onPicture) reveal();
         }}
       >
         <div ref={playback.containerRef} />
@@ -798,20 +816,17 @@ export function PlaybackScreen({
                   onPress={goNext}
                 />
               )}
-              {!isEnded &&
-                (!isLive ||
-                  subtitleTracks.length > 0 ||
-                  playback.audioTracks.length > 1) && (
-                  <ControlButton
-                    icon="subtitles"
-                    label={labels.subtitlesAndAudio}
-                    hint="C"
-                    focusKey={MENU_BUTTON_KEY.tracks}
-                    pressed={activeSubtitle !== null}
-                    expanded={menu === "tracks"}
-                    onPress={() => toggleMenu("tracks")}
-                  />
-                )}
+              {!isEnded && hasTracksMenu && (
+                <ControlButton
+                  icon="subtitles"
+                  label={labels.subtitlesAndAudio}
+                  hint="C"
+                  focusKey={MENU_BUTTON_KEY.tracks}
+                  pressed={activeSubtitle !== null}
+                  expanded={menu === "tracks"}
+                  onPress={() => toggleMenu("tracks")}
+                />
+              )}
               {!isLive && !isEnded && (
                 <ControlButton
                   icon="speed"
@@ -981,22 +996,26 @@ function TracksMenu({ playback }: { playback: Playback }) {
             {labels.subtitleLoadError}
           </p>
         )}
-        {languages.length === 0 ? (
+        {/* Always there, so a remote has somewhere to land before (or
+            without) any subtitles. */}
+        <MenuOption
+          id="subtitles-off"
+          label={labels.subtitlesOff}
+          selected={activeSubtitle === null}
+          onPick={() => playback.pickSubtitle(null)}
+        />
+        {languages.length === 0 && (
           <p
+            role="status"
             style={{
               padding: "0.4rem 0.75rem 0.75rem",
               color: "var(--sand-dim)",
             }}
           >
-            {labels.subtitlesNone}
+            {playback.subtitlesLoading
+              ? labels.subtitlesLoading
+              : labels.subtitlesNone}
           </p>
-        ) : (
-          <MenuOption
-            id="subtitles-off"
-            label={labels.subtitlesOff}
-            selected={activeSubtitle === null}
-            onPick={() => playback.pickSubtitle(null)}
-          />
         )}
         {languages.map((language) => {
           const isActive = language.code === activeCode;

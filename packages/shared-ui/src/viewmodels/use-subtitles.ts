@@ -10,15 +10,23 @@ import { useEffect, useState } from "react";
 import type { ContentId, MediaType, SubtitleTrack } from "@shrimpler/core";
 import { useCore } from "../context/core-context";
 
+export interface UseSubtitlesResult {
+  tracks: readonly SubtitleTrack[];
+  /** Still asking the addons (which may take several seconds). */
+  isLoading: boolean;
+}
+
 export function useSubtitles(
   contentId: ContentId,
   type: MediaType,
   enabled = true,
-): readonly SubtitleTrack[] {
+): UseSubtitlesResult {
   const { addons, metadata } = useCore();
   const [tracks, setTracks] = useState<readonly SubtitleTrack[]>([]);
+  const [isLoading, setIsLoading] = useState(enabled);
 
   useEffect(() => {
+    setIsLoading(enabled);
     if (!enabled) {
       setTracks([]);
       return;
@@ -32,6 +40,8 @@ export function useSubtitles(
         if (!ignore) setTracks(found);
       } catch {
         if (!ignore) setTracks([]);
+      } finally {
+        if (!ignore) setIsLoading(false);
       }
     })();
     return () => {
@@ -39,5 +49,5 @@ export function useSubtitles(
     };
   }, [addons, metadata, contentId, type, enabled]);
 
-  return tracks;
+  return { tracks, isLoading };
 }
