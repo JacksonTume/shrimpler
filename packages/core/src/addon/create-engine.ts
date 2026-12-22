@@ -35,6 +35,7 @@ import {
   fetchStreams,
   fetchSubtitles,
   getJson,
+  HttpStatusError,
 } from "./resource-client";
 import { withTimeout } from "./timeout";
 
@@ -87,6 +88,15 @@ function sortGenres(genres: CatalogGenre[]): CatalogGenre[] {
     if (b.name === "") return -1;
     return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
   });
+}
+
+/** A site answered, but with no manifest there: a web page, or nothing. */
+function isWrongPage(error: unknown): boolean {
+  return (
+    error instanceof SyntaxError ||
+    (error instanceof HttpStatusError &&
+      (error.status === 404 || error.status === 410))
+  );
 }
 
 /** Dedup key for streams (§6.3): infoHash(+fileIdx) beats url; else unique. */
@@ -260,8 +270,7 @@ export async function createAddonEngine(
       report({ manifestUrl: url, resource: "manifest", error });
       throw new AddonInstallError(`Could not fetch manifest from ${url}`, url, {
         cause: error,
-        // A page that isn't JSON (say, a website) answered, just not usefully.
-        reason: error instanceof SyntaxError ? "not-an-addon" : "unreachable",
+        reason: isWrongPage(error) ? "not-an-addon" : "unreachable",
       });
     }
     return parseManifest(body, url);

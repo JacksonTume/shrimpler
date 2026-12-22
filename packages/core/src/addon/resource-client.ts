@@ -51,6 +51,17 @@ export function buildResourceUrl(
   );
 }
 
+/** The server answered, but not with a success status. */
+export class HttpStatusError extends Error {
+  readonly status: number;
+
+  constructor(url: string, status: number) {
+    super(`GET ${url} failed with status ${status}`);
+    this.name = "HttpStatusError";
+    this.status = status;
+  }
+}
+
 async function getJson(
   http: HttpAdapter,
   url: string,
@@ -62,7 +73,7 @@ async function getJson(
     `GET ${url}`,
   );
   if (!response.ok) {
-    throw new Error(`GET ${url} failed with status ${response.status}`);
+    throw new HttpStatusError(url, response.status);
   }
   return response.json<unknown>();
 }

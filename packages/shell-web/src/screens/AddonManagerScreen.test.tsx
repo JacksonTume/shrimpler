@@ -150,7 +150,7 @@ describe("AddonManagerScreen", () => {
     await renderScreen();
     addLink("https://gone.example");
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe(labels.addonErrorUnreachable);
+    expect(alert.textContent).toBe(labels.addonErrorNotAnAddon);
     expect(
       screen.getByLabelText<HTMLInputElement>(labels.addonLink).value,
     ).toBe("https://gone.example");
@@ -193,6 +193,16 @@ describe("AddonManagerScreen", () => {
     await waitFor(() =>
       expect(getCurrentFocusKey()).toBe(`ADDON_DOWN_${BETA}`),
     );
+  });
+
+  it("focuses Undo on removal even after another row was moved", async () => {
+    await renderScreen([ALPHA, SETUP, BETA]);
+    press(`${labels.moveUp}: Beta`);
+    await waitFor(() => expect(rows()).toEqual([ALPHA, BETA, SETUP]));
+    press(`${labels.addonEdit}: Alpha`);
+    press(labels.removeSource);
+    await waitFor(() => expect(rows()).toEqual([BETA, SETUP]));
+    await waitFor(() => expect(getCurrentFocusKey()).toBe("ADDONS_UNDO"));
   });
 
   it("edits uses, home rows and the name", async () => {
@@ -258,6 +268,9 @@ describe("AddonManagerScreen", () => {
       expect(button(`${labels.addonEdit}: Alpha`)).toBeDefined(),
     );
     expect(onNavigate).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(getCurrentFocusKey()).toBe(`ADDON_EDIT_${ALPHA}`),
+    );
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onNavigate).toHaveBeenCalledWith({ screen: "home" });
   });

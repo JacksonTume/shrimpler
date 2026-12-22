@@ -2,7 +2,7 @@
 // One installed add-on: what it is and does at a glance, the everyday controls
 // (on/off, order), and an Edit panel for the rest (ADR-0021).
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   addonConfigureUrl,
@@ -19,10 +19,10 @@ import { setFocus } from "../../focus";
 import { Badge, Button, Callout, TextField } from "../../ui";
 import { openExternal } from "./open-external";
 
-const focusKeyFor = (
+export const focusKeyFor = (
   part: "UP" | "DOWN" | "EDIT",
-  addon: InstalledAddon,
-): string => `ADDON_${part}_${addon.manifestUrl}`;
+  manifestUrl: string,
+): string => `ADDON_${part}_${manifestUrl}`;
 
 function typeName(type: MediaType): string {
   const names: Partial<Record<string, string>> = labels.addonTypeNames;
@@ -375,21 +375,16 @@ export function AddonRow({
   const isFirst = index === 0;
   const isLast = index === count - 1;
 
-  // An arrow is disabled once the add-on reaches that end; hand focus to the
-  // other one so a remote isn't left on a dead button.
-  const [lastMove, setLastMove] = useState<"UP" | "DOWN" | null>(null);
-  useEffect(() => {
-    if (lastMove === "UP" && isFirst) {
-      void setFocus(focusKeyFor("DOWN", addon));
-    } else if (lastMove === "DOWN" && isLast) {
-      void setFocus(focusKeyFor("UP", addon));
+  async function move(offset: -1 | 1): Promise<void> {
+    const next = index + offset;
+    await manager.move(url, next);
+    // An arrow is disabled once the add-on reaches that end; hand focus to the
+    // other one so a remote isn't left on a dead button.
+    if (next === 0) {
+      void setFocus(focusKeyFor("DOWN", url));
+    } else if (next === count - 1) {
+      void setFocus(focusKeyFor("UP", url));
     }
-    // Only when the position changes, not on every edit of the addon.
-  }, [index]);
-
-  function move(direction: "UP" | "DOWN"): void {
-    setLastMove(direction);
-    void manager.move(url, index + (direction === "UP" ? -1 : 1));
   }
 
   return (
@@ -456,27 +451,27 @@ export function AddonRow({
           <Button
             size="sm"
             variant="ghost"
-            focusKey={focusKeyFor("UP", addon)}
+            focusKey={focusKeyFor("UP", url)}
             aria-label={`${labels.moveUp}: ${name}`}
             disabled={isFirst}
-            onPress={() => move("UP")}
+            onPress={() => void move(-1)}
           >
             ↑
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            focusKey={focusKeyFor("DOWN", addon)}
+            focusKey={focusKeyFor("DOWN", url)}
             aria-label={`${labels.moveDown}: ${name}`}
             disabled={isLast}
-            onPress={() => move("DOWN")}
+            onPress={() => void move(1)}
           >
             ↓
           </Button>
           <Button
             size="sm"
             variant="ghost"
-            focusKey={focusKeyFor("EDIT", addon)}
+            focusKey={focusKeyFor("EDIT", url)}
             aria-expanded={isOpen}
             aria-label={`${isOpen ? labels.addonDone : labels.addonEdit}: ${name}`}
             onPress={() => onOpenChange(isOpen ? null : url)}

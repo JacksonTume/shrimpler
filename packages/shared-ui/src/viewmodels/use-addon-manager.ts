@@ -29,7 +29,9 @@ export interface AddonQuestion {
 
 /** The last thing that happened, for a confirmation line (and Undo). */
 export type AddonNotice =
-  | { kind: "added" | "refreshed" | "replaced"; addon: InstalledAddon }
+  | { kind: "added" | "refreshed"; addon: InstalledAddon }
+  /** The link changed; `previous` is the entry as it was. */
+  | { kind: "replaced"; addon: InstalledAddon; previous: InstalledAddon }
   | { kind: "removed"; addon: InstalledAddon; index: number };
 
 export type AddonCheck = "checking" | "ok" | "failed";
@@ -60,8 +62,8 @@ export interface UseAddonManagerResult {
   dismissQuestion(): void;
   notice: AddonNotice | null;
   remove(url: string): Promise<void>;
-  /** Put back the addon named by a "removed" notice. */
-  undoRemove(): Promise<void>;
+  /** Reverse the last removal or link change, if `notice` is one. */
+  undo(): Promise<void>;
   setEnabled(url: string, enabled: boolean): Promise<void>;
   update(url: string, changes: Partial<AddonSettings>): Promise<void>;
   move(url: string, toIndex: number): Promise<void>;
@@ -71,6 +73,21 @@ export interface UseAddonManagerResult {
   /** Latest check result by manifest URL; absent = not checked. */
   checks: Readonly<Record<string, AddonCheck>>;
   clearError(): void;
+}
+
+function wantsSetup(addon: AddonPreview): boolean {
+  return addon.manifest.behaviorHints?.configurationRequired === true;
+}
+
+/**
+ * Is this link one that hasn't been set up yet? Some addons go on asking for
+ * setup once configured, so if an installed copy asks too it proves nothing.
+ */
+function isUnconfigured(
+  next: AddonPreview,
+  installed: readonly InstalledAddon[],
+): boolean {
+  return wantsSetup(next) && !installed.some(wantsSetup);
 }
 
 /** Label for a failure the user can act on; rethrows anything unexpected. */
@@ -165,13 +182,12 @@ export function useAddonManager(): UseAddonManagerResult {
         const similar = current.filter(
           (a) => a.manifest.id === preview.manifest.id,
         );
-        if (!isKnown && similar.length > 0) {
-          setQuestion({ kind: "similar", preview, similar });
-        } else if (
-          !isKnown &&
-          preview.manifest.behaviorHints?.configurationRequired === true
-        ) {
+        // Setup first: updating a working copy to a link that isn't set up
+        // would break it.
+        if (!isKnown && isUnconfigured(preview, similar)) {
           setQuestion({ kind: "setup", preview, similar: [] });
+        } else if (!isKnown && similar.length > 0) {
+          setQuestion({ kind: "similar", preview, similar });
         } else {
           await install(preview);
         }
@@ -185,16 +201,29 @@ export function useAddonManager(): UseAddonManagerResult {
     }
   }, [exclusively, install, question]);
 
+  const replace = useCallback(
+    async (url: string, next: AddonPreview): Promise<InstalledAddon> => {
+      const previous = engine.list().find((a) => a.manifestUrl === url);
+      const addon = await engine.replace(url, next);
+      setNotice(
+        previous === undefined || previous.manifestUrl === addon.manifestUrl
+          ? { kind: "refreshed", addon }
+          : { kind: "replaced", addon, previous },
+      );
+      return addon;
+    },
+    [engine],
+  );
+
   const updateExisting = useCallback(
     async (manifestUrl: string): Promise<void> => {
       if (question !== null) {
         await exclusively(async () => {
-          const addon = await engine.replace(manifestUrl, question.preview);
-          setNotice({ kind: "replaced", addon });
+          await replace(manifestUrl, question.preview);
         });
       }
     },
-    [engine, exclusively, question],
+    [exclusively, question, replace],
   );
 
   const remove = useCallback(
@@ -211,12 +240,36 @@ export function useAddonManager(): UseAddonManagerResult {
     [engine, sync],
   );
 
-  const undoRemove = useCallback(async (): Promise<void> => {
+  const undo = useCallback(async (): Promise<void> => {
     if (notice?.kind === "removed") {
       await engine.restore(notice.addon, notice.index);
-      setNotice(null);
-      sync();
+    } else if (notice?.kind === "replaced") {
+      const { addon, previous } = notice;
+      const current = engine.list();
+      const index = current.findIndex(
+        (a) => a.manifestUrl === addon.manifestUrl,
+      );
+      const now = current[index];
+      if (now !== undefined) {
+        // Only the link goes back: keep its place and any choices made since.
+        // For a different addon those choices weren't about this one.
+        const isSame = now.manifest.id === previous.manifest.id;
+        await engine.remove(now.manifestUrl);
+        await engine.restore(
+          {
+            ...(isSame ? now : previous),
+            enabled: now.enabled,
+            manifestUrl: previous.manifestUrl,
+            manifest: previous.manifest,
+          },
+          index,
+        );
+      }
+    } else {
+      return;
     }
+    setNotice(null);
+    sync();
   }, [engine, notice, sync]);
 
   const update = useCallback(
@@ -246,16 +299,19 @@ export function useAddonManager(): UseAddonManagerResult {
   const changeLink = useCallback(
     async (url: string, link: string): Promise<ChangeLinkResult> => {
       try {
-        const addon = await engine.replace(url, link);
-        setNotice({ kind: "replaced", addon });
-        return { ok: true, addon };
+        const next = await engine.preview(link);
+        const current = engine.list().filter((a) => a.manifestUrl === url);
+        if (isUnconfigured(next, current)) {
+          return { ok: false, error: labels.addonErrorNeedsSetup };
+        }
+        return { ok: true, addon: await replace(url, next) };
       } catch (error) {
         return { ok: false, error: errorLabel(error) };
       } finally {
         sync();
       }
     },
-    [engine, sync],
+    [engine, replace, sync],
   );
 
   const check = useCallback(
@@ -297,7 +353,7 @@ export function useAddonManager(): UseAddonManagerResult {
     dismissQuestion,
     notice,
     remove,
-    undoRemove,
+    undo,
     setEnabled,
     update,
     move,

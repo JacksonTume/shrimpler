@@ -699,9 +699,15 @@ describe("managing installed addons (ADR-0021)", () => {
   });
 
   it("says why an install failed", async () => {
-    const { engine } = await engineWith({ [MOVIES_URL]: { body: { a: 1 } } });
+    const { engine } = await engineWith({
+      [MOVIES_URL]: { body: { a: 1 } },
+      [EXTRAS_URL]: { status: 503 },
+    });
     await expect(engine.install(MOVIES_URL)).rejects.toMatchObject({
       reason: "not-an-addon",
+    });
+    await expect(engine.install(KITSU_URL)).rejects.toMatchObject({
+      reason: "not-an-addon", // 404
     });
     await expect(engine.install(EXTRAS_URL)).rejects.toMatchObject({
       reason: "unreachable",
@@ -753,7 +759,7 @@ describe("managing installed addons (ADR-0021)", () => {
     table[MOVIES_URL] = { body: { ...MOVIES_MANIFEST, version: "9.0.0" } };
     await engine.refresh(MOVIES_URL);
     expect(engine.list()[0]?.manifest.version).toBe("9.0.0");
-    delete table[MOVIES_URL];
+    table[MOVIES_URL] = { status: 503 };
     await expect(engine.refresh(MOVIES_URL)).rejects.toMatchObject({
       reason: "unreachable",
     });

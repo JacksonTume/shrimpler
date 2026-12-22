@@ -56,11 +56,15 @@ export const labels = {
   addonErrorUnreachable:
     "Nothing answered at that link. Check it for typos, or try again in a few minutes.",
   addonErrorNotAnAddon:
-    "That link works, but it isn't an add-on. Look for an Install or Copy link button on its website.",
+    "There's no add-on at that link. Look for an Install or Copy link button on the add-on's website.",
+  addonErrorNeedsSetup:
+    "That link still needs setting up, so nothing was changed. Finish on its setup page, then paste the link it gives you.",
   addonErrorDuplicate: "You already have an add-on with that link.",
   addonAdded: "Added",
   addonRefreshed: "You already have this one, so it was updated:",
   addonReplaced: "Updated the link for",
+  addonSwapped: "Now using",
+  addonSwappedFrom: "instead of",
   addonRemoved: "Removed",
   undo: "Undo",
   // Questions asked before adding.
@@ -72,6 +76,8 @@ export const labels = {
   addonSimilarTitle: "is already in your list, with a different link",
   addonSimilarHint:
     "Updating keeps its place and your choices. Add a second copy only if you want both.",
+  addonSimilarSetupHint:
+    "This add-on asks to be set up. Make sure this is the link its setup page gave you.",
   addonUpdateExisting: "Update",
   addonAddSecond: "Add a second copy",
   cancel: "Cancel",

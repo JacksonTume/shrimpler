@@ -47,7 +47,10 @@ function QuestionPanel({
   let actions: ReactNode;
   if (question.kind === "similar") {
     title = `${preview.manifest.name} ${labels.addonSimilarTitle}`;
-    hint = labels.addonSimilarHint;
+    hint =
+      preview.manifest.behaviorHints?.configurationRequired === true
+        ? `${labels.addonSimilarSetupHint} ${labels.addonSimilarHint}`
+        : labels.addonSimilarHint;
     actions = (
       <>
         {similar.map((addon, i) => (
@@ -112,12 +115,21 @@ function QuestionPanel({
   );
 }
 
-const NOTICE_TEXT: Record<AddonNotice["kind"], string> = {
-  added: labels.addonAdded,
-  refreshed: labels.addonRefreshed,
-  replaced: labels.addonReplaced,
-  removed: labels.addonRemoved,
-};
+function noticeText(notice: AddonNotice): string {
+  const name = addonDisplayName(notice.addon);
+  switch (notice.kind) {
+    case "added":
+      return `${labels.addonAdded} ${name}`;
+    case "refreshed":
+      return `${labels.addonRefreshed} ${name}`;
+    case "removed":
+      return `${labels.addonRemoved} ${name}`;
+    case "replaced":
+      return notice.addon.manifest.id === notice.previous.manifest.id
+        ? `${labels.addonReplaced} ${name}`
+        : `${labels.addonSwapped} ${name} ${labels.addonSwappedFrom} ${addonDisplayName(notice.previous)}`;
+  }
+}
 
 function NoticeLine({
   notice,
@@ -145,9 +157,9 @@ function NoticeLine({
       }}
     >
       <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-        {`${NOTICE_TEXT[notice.kind]} ${addonDisplayName(notice.addon)}`}
+        {noticeText(notice)}
       </span>
-      {isRemoval && (
+      {(isRemoval || notice.kind === "replaced") && (
         <Button size="sm" focusKey={UNDO_FOCUS_KEY} onPress={onUndo}>
           {labels.undo}
         </Button>
@@ -221,10 +233,7 @@ export function AddAddonCard({ manager }: { manager: UseAddonManagerResult }) {
         />
       )}
       {notice !== null && (
-        <NoticeLine
-          notice={notice}
-          onUndo={() => answer(manager.undoRemove())}
-        />
+        <NoticeLine notice={notice} onUndo={() => answer(manager.undo())} />
       )}
     </Card>
   );

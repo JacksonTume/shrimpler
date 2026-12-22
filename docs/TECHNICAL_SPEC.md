@@ -368,6 +368,7 @@ interface InstalledAddon {
 - Return raw per-addon results to the merge/rank layer.
 
 ```ts
+// Management methods added since (preview, update, move, replace, …): ADR-0021.
 interface AddonEngine {
   install(manifestUrl: string): Promise<InstalledAddon>;
   remove(manifestUrl: string): Promise<void>;
