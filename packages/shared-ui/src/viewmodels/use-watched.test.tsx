@@ -23,12 +23,12 @@ async function renderWatched(setWatched: () => Promise<void>) {
     { wrapper },
   );
   await waitFor(() => expect(result.current.isReady).toBe(true));
-  return result;
+  return { result, library };
 }
 
 describe("useWatched", () => {
   it("shows a change while it is still being saved", async () => {
-    const result = await renderWatched(() => new Promise(() => {}));
+    const { result } = await renderWatched(() => new Promise(() => {}));
     act(() => void result.current.setWatched(["tt9:1:2"], true));
     expect([...result.current.watchedIds]).toEqual(["tt9:1:1", "tt9:1:2"]);
     act(() => void result.current.setWatched(["tt9:1:1"], false));
@@ -36,12 +36,43 @@ describe("useWatched", () => {
   });
 
   it("goes back to what is stored when saving fails", async () => {
-    const result = await renderWatched(() => Promise.reject(new Error("full")));
+    const { result } = await renderWatched(() =>
+      Promise.reject(new Error("full")),
+    );
     await act(() =>
       result.current.setWatched(["tt9:1:2"], true).catch(() => {}),
     );
     await waitFor(() =>
       expect([...result.current.watchedIds]).toEqual(["tt9:1:1"]),
     );
+  });
+
+  it("keeps a new mark when an older read answers late", async () => {
+    const stored = new Set(["tt9:1:1"]);
+    const saves: (() => void)[] = [];
+    const { result, library } = await renderWatched(
+      () => new Promise<void>((resolve) => saves.push(resolve)),
+    );
+    // The read that follows the first change is slow.
+    let answer = (_ids: string[]): void => {};
+    library.getWatchedIds.mockImplementationOnce(
+      () => new Promise<string[]>((resolve) => (answer = resolve)),
+    );
+    act(() => void result.current.setWatched(["tt9:1:2"], true));
+    stored.add("tt9:1:2");
+    await act(async () => saves[0]!());
+    expect(library.getWatchedIds).toHaveBeenCalledTimes(2);
+
+    act(() => void result.current.setWatched(["tt9:1:3"], true));
+    await act(async () => answer([...stored]));
+    expect(result.current.watchedIds.has("tt9:1:3")).toBe(true);
+
+    stored.add("tt9:1:3");
+    library.getWatchedIds.mockImplementation(() =>
+      Promise.resolve([...stored]),
+    );
+    await act(async () => saves[1]!());
+    expect(library.getWatchedIds).toHaveBeenCalledTimes(3);
+    expect(result.current.watchedIds).toEqual(stored);
   });
 });

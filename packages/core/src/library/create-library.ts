@@ -126,20 +126,26 @@ export function createLibrary(deps: LibraryDeps): Library {
   }
 
   /** Take watched items out of continue watching, also where the title was
-   *  opened with its other id ("tmdb:1" and "tt1"). */
+   *  opened with its other id ("tmdb:1" and "tt1"). `entries` is the list from
+   *  when they were watched: the id lookup can take a while, and an item started
+   *  again meanwhile keeps its new entry. */
   async function clearWatched(
     title: Pick<WatchedTarget, "id" | "type">,
     ids: readonly ContentId[],
+    entries: readonly ProgressEntry[],
   ): Promise<void> {
     const filed = await Promise.all(
       ids.map((id) => watched.filedId(title, id)),
     );
-    const entries = await listContinueWatching();
     await Promise.all(
       entries
         .filter((entry) => entry.type === title.type)
         .map(async (entry) => {
-          if (filed.includes(await watched.filedId(entry, entry.playableId))) {
+          if (!filed.includes(await watched.filedId(entry, entry.playableId))) {
+            return;
+          }
+          const current = await storage.get<ProgressEntry>(keyOf(entry.id));
+          if (current?.updatedAt === entry.updatedAt) {
             await storage.delete(keyOf(entry.id));
           }
         }),
@@ -159,11 +165,12 @@ export function createLibrary(deps: LibraryDeps): Library {
       ) {
         const { type, name, poster } = input;
         const title = { id: detailId, type, name, poster };
-        await Promise.all([
+        const [entries] = await Promise.all([
+          listContinueWatching(),
           storage.delete(key),
           watched.add(title, [input.id], true),
         ]);
-        await clearWatched(title, [input.id]);
+        await clearWatched(title, [input.id], entries);
         return;
       }
       // Too early to be a meaningful resume point.
@@ -204,8 +211,11 @@ export function createLibrary(deps: LibraryDeps): Library {
         return;
       }
       // Marking a season keeps the dates of the episodes already watched.
-      await watched.add(title, ids, false);
-      await clearWatched(title, ids);
+      const [entries] = await Promise.all([
+        listContinueWatching(),
+        watched.add(title, ids, false),
+      ]);
+      await clearWatched(title, ids, entries);
     },
 
     listWatched: () => watched.list(),

@@ -103,6 +103,7 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
   // Reads join the queue: a screen opened right after the player closes sees
   // what the player just wrote. The id lookup may use the network, so it comes
   // before the queue: a slow one holds up its own title only.
+  // The full list doesn't wait for a title still being looked up.
   let queue: Promise<unknown> = Promise.resolve();
   function enqueue<T>(task: () => Promise<T>): Promise<T> {
     const run = queue.then(task);

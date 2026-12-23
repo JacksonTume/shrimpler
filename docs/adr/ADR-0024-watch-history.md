@@ -38,6 +38,8 @@ next episode and new-episode markers all need that.
 6. **Changes run one at a time**, and reads wait for them, because each is a read
    followed by a write. The id lookup, which may use the network, happens before
    a change joins the queue, so a slow one delays only its own title.
+   The history list doesn't wait for a title still being looked up, so it can
+   miss one finished seconds ago.
 
 ## Consequences
 

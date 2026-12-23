@@ -318,6 +318,27 @@ describe("Library watch history", () => {
       expect(await library.listContinueWatching()).toEqual([]);
     });
 
+    it("keeps a new resume point made while the ids are looked up", async () => {
+      let answer = (_id: string): void => {};
+      const slow = new Promise<string>((resolve) => (answer = resolve));
+      let tick = 0;
+      const library = createLibrary({
+        storage: memoryStorage(),
+        now: () => ++tick,
+        resolveTitleId: () => slow,
+      });
+      const first = episode("tmdb:7:1:1", { titleId: "tmdb:7" });
+      await library.recordProgress(first);
+      const finish = library.recordProgress({ ...first, positionSec: 2900 });
+      await Promise.resolve();
+      await library.recordProgress({ ...first, positionSec: 60 }); // again
+      answer("tt9");
+      await finish;
+      expect(await library.getEntry("tmdb:7")).toMatchObject({
+        positionSec: 60,
+      });
+    });
+
     it("lets other titles through while one is being looked up", async () => {
       let answer = (_id: string): void => {};
       const slow = new Promise<string>((resolve) => (answer = resolve));
