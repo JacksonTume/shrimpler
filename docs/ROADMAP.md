@@ -96,10 +96,11 @@ services are not wanted. Each item lands as its own PR.
 
 - [x] Stream filters by keyword, and a preferred quality
       (2026-12-23, [ADR-0030](adr/ADR-0030-source-preferences.md))
-- [ ] Next episode reuses the last source choice (`bingeGroup`), with an
-      optional countdown. Needs an ADR: ADR-0020 says the app never picks a
-      source.
-- [ ] Explain why a source was picked, with one tap to change it
+- [x] Next episode reuses the last source choice (`bingeGroup`), with an
+      optional countdown
+      (2026-12-23, [ADR-0031](adr/ADR-0031-carry-on-with-the-same-source.md))
+- [x] Explain why a source was picked, with one tap to change it (2026-12-23,
+      ADR-0031)
 - [ ] Skip intro and outro
 - [ ] Subtitle size, colour and position
 - [ ] Second-choice subtitle and audio languages; automatic forced subtitles

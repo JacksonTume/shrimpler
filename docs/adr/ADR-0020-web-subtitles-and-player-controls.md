@@ -1,7 +1,8 @@
 # ADR-0020 — Web subtitles as native WebVTT tracks; player controls
 
 - Status: Accepted; point 4 (controls) superseded by
-  [ADR-0022](ADR-0022-player-interaction-model.md)
+  [ADR-0022](ADR-0022-player-interaction-model.md), and "we don't auto-pick a
+  stream" in point 5 by [ADR-0031](ADR-0031-carry-on-with-the-same-source.md)
 - Date: 2026-12-16
 - Settles: spec §13.5 (subtitle rendering on web-native players)
 - Leaves unchanged: [ADR-0008](ADR-0008-player-adapter-contract.md) (the

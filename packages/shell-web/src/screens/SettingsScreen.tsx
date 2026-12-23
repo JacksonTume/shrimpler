@@ -13,6 +13,7 @@ import type { FormEvent, ReactNode } from "react";
 import {
   DEBRID_CHOICES,
   labels,
+  useAutoNext,
   useBackup,
   useDebridSettings,
   useHideWatched,
@@ -243,6 +244,23 @@ function WatchedTitlesCard() {
   );
 }
 
+/** Whether the next episode starts by itself (ADR-0031). */
+function AutoNextCard() {
+  const { autoNext, setAutoNext } = useAutoNext();
+  return (
+    <ChoiceCard
+      label={labels.autoNextLabel}
+      hint={labels.autoNextHint}
+      choices={[
+        { value: true, name: labels.autoNextOn },
+        { value: false, name: labels.autoNextOff },
+      ]}
+      value={autoNext}
+      onChange={setAutoNext}
+    />
+  );
+}
+
 /** Which sources are listed first, and which are hidden (ADR-0030). */
 function SourcePreferencesCards() {
   const preferences = useSourcePreferences();
@@ -340,6 +358,7 @@ function StoredSettings({ reloadCore }: { reloadCore: () => Promise<void> }) {
         />
       </SettingKey>
       <SourcePreferencesCards />
+      <AutoNextCard />
       <WatchedTitlesCard />
     </>
   );

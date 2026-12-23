@@ -19,9 +19,11 @@ import {
   labels,
   languageCode,
   sourceText,
+  useAutoNext,
   useControlsVisibility,
   useSeeker,
 } from "@shrimpler/shared-ui";
+import { isStandInClip } from "@shrimpler/core";
 import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
 import { FocusContext, setFocus, useBackHandler, useFocusable } from "../focus";
 import { isEditableTarget } from "../focus/engine";
@@ -58,11 +60,17 @@ type Menu = keyof typeof MENU_BUTTON_KEY;
 
 /** Offer the next episode this many seconds before the end. */
 const NEXT_EPISODE_LEAD_SEC = 90;
+/** Then it starts by itself (ADR-0031). */
+const NEXT_EPISODE_COUNTDOWN_SEC = 10;
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
 const VOLUME_STEP = 0.05;
 const DELAY_STEP_SEC = 0.5;
 /** How long the "Resumed at" and subtitle-failure notes stay. */
 const NOTE_MS = 8000;
+/** The bar's height until it is measured, and how much of its transparent top
+ *  the notes may reach over. The row of buttons wraps on a narrow screen. */
+const BAR_HEIGHT_PX = 136;
+const BAR_FADE_PX = 20;
 const DOUBLE_TAP_MS = 300;
 /** Stalls shorter than this pass without a spinner. */
 const SPINNER_DELAY_MS = 400;
@@ -89,6 +97,22 @@ interface Flash {
   id: number;
   icon: IconName;
   text?: string;
+}
+
+/** The height of an element, which `ref` goes on. */
+function useHeight(initial: number) {
+  const [height, setHeight] = useState(initial);
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((element: HTMLElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    observer.current = new ResizeObserver(() =>
+      setHeight(element.offsetHeight),
+    );
+    observer.current.observe(element);
+  }, []);
+  return [height, ref] as const;
 }
 
 /** `active`, but only for `ms` after it turns true. */
@@ -130,6 +154,8 @@ interface PlaybackScreenProps {
   poster?: string;
   /** Where Back returns to (the detail it launched from). */
   back: Route;
+  /** The app picked the source, to carry on from the last episode. */
+  isSameSource?: boolean;
   /** Where "Next episode" goes, when there is one. */
   next?: Route;
   onNavigate: (route: Route) => void;
@@ -144,6 +170,7 @@ export function PlaybackScreen({
   titleName,
   poster,
   back,
+  isSameSource = false,
   next,
   onNavigate,
 }: PlaybackScreenProps) {
@@ -165,6 +192,8 @@ export function PlaybackScreen({
   );
   const [isFullscreen, setIsFullscreen] = useState(() => isPageFullscreen());
   const [touchFirst] = useState(isTouchFirst);
+  const { autoNext } = useAutoNext();
+  const [countdownCancelled, setCountdownCancelled] = useState(false);
   const [resumeDismissed, setResumeDismissed] = useState(false);
 
   const isPlaying = status === "playing" || status === "buffering";
@@ -174,6 +203,7 @@ export function PlaybackScreen({
     !isLive && Number.isFinite(durationSec) && durationSec > 0 && !failed;
   const homeFocusKey = isLive ? PLAY_FOCUS_KEY : TIMELINE_FOCUS_KEY;
 
+  const [barHeight, barRef] = useHeight(BAR_HEIGHT_PX);
   const seeker = useSeeker(
     positionSec,
     seekable ? durationSec : 0,
@@ -480,11 +510,24 @@ export function PlaybackScreen({
 
   // ---- Notes that come and go ----------------------------------------------
 
+  // Only when it can go on without asking for a source, and not after a clip
+  // that says the episode is still being fetched (ADR-0031).
+  const countsDown =
+    autoNext &&
+    !countdownCancelled &&
+    !isStandInClip(durationSec) &&
+    next?.screen === "detail" &&
+    next.follow !== undefined;
   const nearEnd =
     seekable && !isEnded && durationSec - positionSec <= NEXT_EPISODE_LEAD_SEC;
   const showNext = next !== undefined && nearEnd;
   const showResumed =
     useBriefly(playback.resumedAt !== null, NOTE_MS) && !resumeDismissed;
+  // From when it starts to play: a slow source would use the time up.
+  const showSameSource = useBriefly(
+    isSameSource && status !== "loading",
+    NOTE_MS,
+  );
   const showSubtitleFailure = useBriefly(playback.subtitleFailed, NOTE_MS);
   const isBusy =
     !failed &&
@@ -616,6 +659,11 @@ export function PlaybackScreen({
               onRetry={playback.retry}
               onChooseSource={chooseSource}
               onNext={next !== undefined ? goNext : undefined}
+              countsDown={countsDown}
+              onCancelCountdown={() => {
+                setCountdownCancelled(true);
+                void setFocus(CARD_FOCUS_KEY); // its button is going away
+              }}
               onReplay={() => playback.seek(0)}
               onExternal={() => toggleMenu("external")}
             />
@@ -688,7 +736,7 @@ export function PlaybackScreen({
               position: "absolute",
               left: "1.25rem",
               right: "1.25rem",
-              bottom: visible ? "7.25rem" : "1.5rem",
+              bottom: visible ? barHeight - BAR_FADE_PX : "1.5rem",
               transition: "bottom 180ms ease",
               // Above the bar, whose transparent top edge reaches over them.
               zIndex: 1,
@@ -721,6 +769,14 @@ export function PlaybackScreen({
               {showSubtitleFailure && (
                 <span role="status" className="reef-player-note">
                   {labels.subtitleLoadError}
+                </span>
+              )}
+              {showSameSource && (
+                <span role="status" className="reef-player-note">
+                  {`${labels.sameSourcePicked}: ${sourceText(source).title}`}
+                  <Button size="sm" variant="ghost" onPress={chooseSource}>
+                    {labels.changeSource}
+                  </Button>
                 </span>
               )}
               {showResumed && (
@@ -760,6 +816,7 @@ export function PlaybackScreen({
 
         {!failed && (
           <div
+            ref={barRef}
             className="reef-player-chrome"
             style={{
               position: "absolute",
@@ -808,6 +865,7 @@ export function PlaybackScreen({
               style={{
                 display: "flex",
                 alignItems: "center",
+                flexWrap: "wrap", // rather than lose buttons on a phone
                 gap: "0.35rem",
                 marginTop: "0.25rem",
               }}
@@ -883,6 +941,13 @@ export function PlaybackScreen({
                   onPress={() => toggleMenu("speed")}
                 />
               )}
+              {!isLive && !isEnded && (
+                <ControlButton
+                  icon="sources"
+                  label={labels.chooseAnotherSource}
+                  onPress={chooseSource}
+                />
+              )}
               {!isEnded && (
                 <ControlButton
                   icon="external"
@@ -953,12 +1018,40 @@ function Centre({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** "Next episode in 10", which then happens. */
+function NextButton({
+  countsDown,
+  onNext,
+}: {
+  countsDown: boolean;
+  onNext: () => void;
+}) {
+  const [left, setLeft] = useState(NEXT_EPISODE_COUNTDOWN_SEC);
+  useEffect(() => {
+    if (!countsDown) return undefined;
+    if (left === 0) {
+      onNext();
+      return undefined;
+    }
+    const timer = setTimeout(() => setLeft(left - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [countsDown, left, onNext]);
+  return (
+    <Button focusKey={CARD_FOCUS_KEY} onPress={onNext}>
+      {countsDown ? `${labels.nextEpisodeIn} ${left}` : labels.nextEpisode}
+      <Icon name="next" size={18} />
+    </Button>
+  );
+}
+
 /** What to do now that the video has ended, or can't be played. */
 function Card({
   failed,
   onRetry,
   onChooseSource,
   onNext,
+  countsDown,
+  onCancelCountdown,
   onReplay,
   onExternal,
 }: {
@@ -966,6 +1059,8 @@ function Card({
   onRetry: () => void;
   onChooseSource: () => void;
   onNext?: () => void;
+  countsDown: boolean;
+  onCancelCountdown: () => void;
   onReplay: () => void;
   onExternal: () => void;
 }) {
@@ -1010,9 +1105,11 @@ function Card({
         ) : (
           <>
             {onNext !== undefined && (
-              <Button focusKey={CARD_FOCUS_KEY} onPress={onNext}>
-                {labels.nextEpisode}
-                <Icon name="next" size={18} />
+              <NextButton countsDown={countsDown} onNext={onNext} />
+            )}
+            {countsDown && (
+              <Button variant="subtle" onPress={onCancelCountdown}>
+                {labels.cancel}
               </Button>
             )}
             <Button

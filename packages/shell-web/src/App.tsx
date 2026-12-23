@@ -228,6 +228,7 @@ export function App({ reloadCore }: AppProps) {
           type={route.type}
           back={route.back}
           autoPlay={route.autoPlay}
+          follow={route.follow}
         />
       ) : route.screen === "player" ? (
         <PlaybackScreen
@@ -241,6 +242,7 @@ export function App({ reloadCore }: AppProps) {
           titleName={route.titleName}
           poster={route.poster}
           back={route.back}
+          isSameSource={route.isSameSource}
           next={route.next}
         />
       ) : (

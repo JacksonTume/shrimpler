@@ -18,7 +18,8 @@ export type IconName =
   | "fullscreen"
   | "exitFullscreen"
   | "check"
-  | "external";
+  | "external"
+  | "sources";
 
 const stroke = {
   fill: "none",
@@ -124,6 +125,12 @@ const PATHS: Record<IconName, ReactNode> = {
     />
   ),
   check: <path {...stroke} d="m5 12.5 4.5 4.5L19 7.5" />,
+  sources: (
+    <path
+      {...stroke}
+      d="m12 3.5 8.5 4.5L12 12.5 3.5 8zM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"
+    />
+  ),
   external: (
     <path
       {...stroke}

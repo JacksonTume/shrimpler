@@ -68,6 +68,7 @@ export {
   findPlaybackIssue,
   onlyFilenameNamesFormat,
 } from "./ranking/index";
+export { canCarryOn, findSameSource } from "./ranking/index";
 export type { CanPlayCodec, MediaCodec, PlaybackIssue } from "./ranking/index";
 export {
   createStreamService,
@@ -94,6 +95,7 @@ export type { Backup, BackupErrorReason, BackupSummary } from "./backup/index";
 export {
   createLibrary,
   isOut,
+  isStandInClip,
   isUpNext,
   lastWatchedAt,
   nextEpisode,

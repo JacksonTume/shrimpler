@@ -74,6 +74,45 @@ describe("createCore (§2.2 core-purity smoke test)", () => {
       core.streams.playbackIssue({ id: "a", kind: "vod", title: "DTS" }),
     ).toBe("audio");
   });
+
+  it("applies the stored source preferences (ADR-0030)", async () => {
+    const storage = createMemoryStorage();
+    await storage.set("addons/installed", [
+      {
+        manifestUrl: "https://addon.example/manifest.json",
+        manifest: {
+          id: "a",
+          version: "1.0.0",
+          name: "A",
+          types: ["movie"],
+          resources: ["stream"],
+          catalogs: [],
+        },
+        enabled: true,
+        addedAt: 1,
+      },
+    ]);
+    await storage.set("settings:sources", {
+      quality: null,
+      hiddenWords: ["cam"],
+    });
+    const streams = ["CAM", "WEB"].map((name) => ({
+      name,
+      url: `https://cdn.example/${name}`,
+    }));
+    const http = createStubHttp();
+    http.get = () =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        text: () => Promise.resolve(""),
+        json: <T>() => Promise.resolve({ streams } as T),
+      });
+    const core = await createCore({ storage, http });
+    const found = await core.streams.getRankedStreams("tt1", "movie");
+    expect(found.sources.map((s) => s.title)).toEqual(["WEB"]);
+    expect(found.hidden.map((s) => s.title)).toEqual(["CAM"]);
+  });
 });
 
 declare global {

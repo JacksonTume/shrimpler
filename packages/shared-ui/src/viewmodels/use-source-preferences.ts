@@ -38,16 +38,17 @@ export function useSourcePreferences(): UseSourcePreferencesResult {
   const [justSaved, setJustSaved] = useState(false);
   // What the next change builds on; state would be a render behind.
   const latest = useRef(stored);
-  const hasChosen = useRef(false);
+  const hasTyped = useRef(false);
+  const loaded = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let ignore = false;
-    loadSourcePreferences(storage)
-      .then((loaded) => {
-        if (ignore || hasChosen.current) return;
-        latest.current = loaded;
-        setStored(loaded);
-        setText(loaded.hiddenWords.join(", "));
+    loaded.current = loadSourcePreferences(storage)
+      .then((preferences) => {
+        if (ignore) return;
+        latest.current = preferences;
+        setStored(preferences);
+        if (!hasTyped.current) setText(preferences.hiddenWords.join(", "));
       })
       .catch(() => undefined); // unreadable counts as unset, as in core
     return () => {
@@ -57,7 +58,8 @@ export function useSourcePreferences(): UseSourcePreferencesResult {
 
   const change = useCallback(
     async (part: Partial<SourcePreferences>): Promise<boolean> => {
-      hasChosen.current = true;
+      // Build on what is stored, even when it hasn't been shown yet.
+      await loaded.current;
       const before = latest.current;
       const next = { ...before, ...part };
       latest.current = next;
@@ -88,7 +90,7 @@ export function useSourcePreferences(): UseSourcePreferencesResult {
     setQuality: useCallback((quality) => void change({ quality }), [change]),
     hiddenWords: text,
     setHiddenWords: useCallback((value: string) => {
-      hasChosen.current = true;
+      hasTyped.current = true;
       setText(value);
       setJustSaved(false);
     }, []),

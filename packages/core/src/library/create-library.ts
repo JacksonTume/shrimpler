@@ -128,9 +128,14 @@ const KEY_PREFIX = "library/cw/";
 const COMPLETE_RATIO = 0.95;
 /** Below this many seconds, progress is too small to be worth resuming. */
 const MIN_POSITION_SEC = 15;
-/** Shorter than this is a clip shown in place of the title ("still
- *  downloading"), not the title. */
 const MIN_DURATION_SEC = 60;
+
+/** Whether a video is too short to be the title: a clip shown in its place
+ *  ("still downloading"). Not when its duration is unknown (0). */
+export function isStandInClip(durationSec: number): boolean {
+  return durationSec > 0 && durationSec < MIN_DURATION_SEC;
+}
+
 /** How long showing a list may wait to look one of its titles up. */
 const LOOKUP_WAIT_MS = 1000;
 
@@ -392,7 +397,7 @@ export function createLibrary(deps: LibraryDeps): Library {
 
   return {
     async recordProgress(input: ProgressInput): Promise<void> {
-      if (input.durationSec > 0 && input.durationSec < MIN_DURATION_SEC) return;
+      if (isStandInClip(input.durationSec)) return;
       const detailId = input.titleId ?? detailIdOf(input.id);
       const previous = await storage.get<ProgressEntry>(keyOf(detailId));
 

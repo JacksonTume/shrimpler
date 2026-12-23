@@ -4,6 +4,7 @@
 // episode list with season switching, and the empty + no-provider-hint state.
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -21,6 +22,7 @@ import type {
   MetaDetail,
   MetadataProvider,
   MetadataResolver,
+  PlayableSource,
   PlaybackIssue,
   StorageAdapter,
 } from "@shrimpler/core";
@@ -67,8 +69,10 @@ function renderDetail(options: {
   onNavigate?: (route: Route) => void;
   back?: Route;
   autoPlay?: string;
-  getRankedStreams?: (id: string) => Promise<unknown[]>;
+  getRankedStreams?: (id: string, type: string) => Promise<unknown[]>;
+  follow?: PlayableSource;
   hiddenStreams?: unknown[];
+  resolveStream?: () => Promise<unknown>;
   playbackIssue?: () => PlaybackIssue | null;
   library?: Library;
 }) {
@@ -77,13 +81,15 @@ function renderDetail(options: {
     library: options.library ?? createLibrary({ storage: memoryStorage() }),
     providers: options.providers ?? [],
     streams: {
-      getRankedStreams: async (id: string) => ({
-        sources: (await options.getRankedStreams?.(id)) ?? [],
+      getRankedStreams: async (id: string, type: string) => ({
+        sources: (await options.getRankedStreams?.(id, type)) ?? [],
         hidden: options.hiddenStreams ?? [],
       }),
       playbackIssue: options.playbackIssue ?? (() => null),
-      resolveStream: (source: { url?: string }) =>
-        Promise.resolve(source.url === undefined ? null : source),
+      resolveStream:
+        options.resolveStream ??
+        ((source: { url?: string }) =>
+          Promise.resolve(source.url === undefined ? null : source)),
     },
   } as unknown as Core;
   return render(
@@ -94,6 +100,7 @@ function renderDetail(options: {
         type={options.type ?? "movie"}
         back={options.back}
         autoPlay={options.autoPlay}
+        follow={options.follow}
       />
     </CoreProvider>,
   );
@@ -144,7 +151,9 @@ describe("DetailScreen", () => {
       getRankedStreams,
     });
     await screen.findByText(labels.streamsTitle);
-    await waitFor(() => expect(getRankedStreams).toHaveBeenCalledWith("tt1"));
+    await waitFor(() =>
+      expect(getRankedStreams).toHaveBeenCalledWith("tt1", "movie"),
+    );
   });
 
   it("shows a source's details and warns when it may have no sound", async () => {
@@ -191,6 +200,101 @@ describe("DetailScreen", () => {
       screen.getByRole("button", { name: labels.showHiddenSources }),
     );
     expect(screen.getByText("1080p CAM")).toBeTruthy();
+  });
+
+  describe("carrying on with the last episode's source", () => {
+    const source = (id: string, bingeGroup: string, url?: string) => ({
+      id,
+      kind: "vod" as const,
+      title: id,
+      url,
+      source: "addon",
+      behaviorHints: { bingeGroup },
+    });
+    const episode = (n: number, released?: string): EpisodeRef => ({
+      id: `tt1:1:${n}`,
+      season: 1,
+      episode: n,
+      released,
+    });
+    function renderSecondEpisode(
+      sources: unknown[],
+      more: Partial<Parameters<typeof renderDetail>[0]> = {},
+    ) {
+      const onNavigate = vi.fn();
+      renderDetail({
+        resolver: createResolver({
+          resolveDetail: () =>
+            Promise.resolve({ id: "tt1", type: "series", name: "A Show" }),
+          resolveEpisodes: () =>
+            Promise.resolve([1, 2, 3].map((n) => episode(n))),
+        }),
+        type: "series",
+        onNavigate,
+        autoPlay: "tt1:1:2",
+        follow: source("last", "hd", "https://cdn.example/1"),
+        getRankedStreams: () => Promise.resolve(sources),
+        ...more,
+      });
+      return onNavigate;
+    }
+
+    it("plays it without asking, and passes it on", async () => {
+      const match = source("match", "hd", "https://cdn.example/2");
+      const onNavigate = renderSecondEpisode([
+        source("better", "uhd", "https://cdn.example/3"),
+        match,
+      ]);
+      await waitFor(() => expect(onNavigate).toHaveBeenCalledOnce());
+      expect(onNavigate.mock.calls[0]![0]).toMatchObject({
+        screen: "player",
+        source: match,
+        contentId: "tt1:1:2",
+        isSameSource: true,
+        next: { autoPlay: "tt1:1:3", follow: match },
+      });
+      expect(screen.queryByText("better")).toBeNull();
+    });
+
+    it("asks when it doesn't have this episode", async () => {
+      const onNavigate = renderSecondEpisode([
+        source("better", "uhd", "https://cdn.example/3"),
+      ]);
+      await screen.findByText(labels.sameSourceMissing);
+      fireEvent.click(screen.getByText("better"));
+      await waitFor(() =>
+        expect(onNavigate).toHaveBeenCalledWith(
+          expect.objectContaining({ isSameSource: false }),
+        ),
+      );
+    });
+
+    it("says so when it is hidden, and shows it", async () => {
+      renderSecondEpisode([], { hiddenStreams: [source("match", "hd")] });
+      await screen.findByText(labels.sameSourceHidden);
+      expect(screen.getByText("match")).toBeTruthy();
+    });
+
+    it("doesn't start it once the list was closed", async () => {
+      let open: ((source: unknown) => void) | undefined;
+      const resolveStream = vi.fn(
+        () => new Promise((resolve) => (open = resolve)),
+      );
+      const match = source("match", "hd", "https://cdn.example/2");
+      const onNavigate = renderSecondEpisode([match], { resolveStream });
+      await waitFor(() => expect(resolveStream).toHaveBeenCalled());
+      act(() => void handleBack());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await act(async () => open?.(match));
+      expect(onNavigate).not.toHaveBeenCalled();
+    });
+
+    it("asks when it can't be opened", async () => {
+      const onNavigate = renderSecondEpisode([source("match", "hd")]);
+      await screen.findByText(labels.sameSourceFailed);
+      expect(screen.getByText("match")).toBeTruthy();
+      expect(onNavigate).not.toHaveBeenCalled();
+    });
   });
 
   it("offers a source to another player, and returns to the list", async () => {

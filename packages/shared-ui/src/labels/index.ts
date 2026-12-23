@@ -264,6 +264,16 @@ export const labels = {
   streamResolveError: "Could not play that source. Please try again.",
   streamNoDebridHint:
     "Choose a debrid service in Settings to play this source.",
+  // Carrying on with the last episode's source (ADR-0031).
+  sameSourceLoading: "Finding the same source…",
+  sameSourceMissing:
+    "The source you were watching doesn't have this episode. Choose another one.",
+  sameSourceHidden:
+    "The source you were watching names a word you hide. Hidden sources are shown below.",
+  sameSourceFailed:
+    "The source you were watching couldn't be opened. Choose another one.",
+  sameSourcePicked: "Same source as the last episode",
+  changeSource: "Change",
   play: "Play",
   pause: "Pause",
   playbackLoading: "Loading…",
@@ -285,6 +295,8 @@ export const labels = {
   subtitleLoadError: "Could not load those subtitles.",
   audioTrack: "Audio",
   nextEpisode: "Next episode",
+  // Counting down to it; the seconds follow.
+  nextEpisodeIn: "Next episode in",
   // Player interaction (ADR-0022).
   skipBack: "Back 10 seconds",
   skipForward: "Forward 10 seconds",
@@ -337,6 +349,11 @@ export const labels = {
     "A show counts as watched once you have seen every episode that is out. Search, your library and your history always show everything.",
   hideWatchedOff: "Show",
   hideWatchedOn: "Hide",
+  autoNextLabel: "At the end of an episode",
+  autoNextHint:
+    "The next one starts after 10 seconds, from the same source. This needs an add-on that says which sources belong together.",
+  autoNextOn: "Play the next one",
+  autoNextOff: "Wait for me",
   // Source preferences (ADR-0030).
   qualityLabel: "Preferred quality",
   qualityHint:
