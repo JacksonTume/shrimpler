@@ -16,11 +16,13 @@
 //   #/sources              Sources/addons  #/movies/all      Movies · All
 //   #/settings             Settings        #/series/none     Series · Uncategorized
 //   #/history              Watch history
+//   #/library[/<type>/<status>[/<query>]]   Library, filtered
 //   #/detail/tv/iptv%3A…   Detail          #/watch  → Home (playback not restorable)
 //   #/browse/<manifest>/<type>/<catalog>[/<genre>]   One addon catalog
 
 import type { MediaType } from "@shrimpler/core";
-import { labels } from "@shrimpler/shared-ui";
+import { DEFAULT_LIBRARY_VIEW, labels } from "@shrimpler/shared-ui";
+import type { LibraryView } from "@shrimpler/shared-ui";
 import type { Route } from "./navigation";
 
 /** The three IPTV catalogs ⇄ their short URL slug + derived type/title. */
@@ -51,6 +53,17 @@ const CATALOG_BY_KIND: Record<
 const ALL_SLUG = "all";
 const UNCATEGORIZED_SLUG = "none";
 
+const LIBRARY_TYPES: readonly LibraryView["type"][] = [
+  "all",
+  "movie",
+  "series",
+];
+const LIBRARY_STATUSES: readonly LibraryView["status"][] = [
+  "all",
+  "unstarted",
+  "started",
+];
+
 /** Serialize a route to a hash fragment WITHOUT the leading '#'. */
 export function routeToHash(route: Route): string {
   switch (route.screen) {
@@ -66,6 +79,16 @@ export function routeToHash(route: Route): string {
       return "/settings";
     case "history":
       return "/history";
+    case "library": {
+      const { type, status, query } = route.view ?? DEFAULT_LIBRARY_VIEW;
+      const text = query.trim();
+      if (text !== "") {
+        return `/library/${type}/${status}/${encodeURIComponent(text)}`;
+      }
+      return type === "all" && status === "all"
+        ? "/library"
+        : `/library/${type}/${status}`;
+    }
     case "categories": {
       const kind = KIND_BY_CATALOG[route.catalogId];
       return kind === undefined ? "/" : `/${kind}`;
@@ -124,6 +147,16 @@ export function hashToRoute(hash: string): Route {
       return { screen: "settings" };
     case "history":
       return { screen: "history" };
+    case "library":
+      if (a === undefined) return { screen: "library" };
+      return {
+        screen: "library",
+        view: {
+          type: LIBRARY_TYPES.find((type) => type === a) ?? "all",
+          status: LIBRARY_STATUSES.find((status) => status === b) ?? "all",
+          query: decodeURIComponent(c ?? ""),
+        },
+      };
     case "browse": {
       if (!a || !b || !c) {
         return { screen: "home" };

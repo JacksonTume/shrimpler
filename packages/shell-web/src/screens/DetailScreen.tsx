@@ -10,9 +10,10 @@ import {
   airedEpisodes,
   labels,
   useDetail,
+  useSaved,
   useWatched,
 } from "@shrimpler/shared-ui";
-import type { UseWatchedResult } from "@shrimpler/shared-ui";
+import type { UseSavedResult, UseWatchedResult } from "@shrimpler/shared-ui";
 import type {
   ContentId,
   EpisodeRef,
@@ -44,6 +45,21 @@ interface DetailScreenProps extends NavigationProps {
 /** Episode tag for the player title: "S1E2". */
 function episodeTag(ref: EpisodeRef): string {
   return `S${ref.season}E${ref.episode}`;
+}
+
+/** "2019-05-01" or "2019–2022" → 2019. */
+function yearOf(detail: MetaDetail | null): number | undefined {
+  const year = /\d{4}/.exec(detail?.released ?? detail?.releaseInfo ?? "");
+  return year === null ? undefined : Number(year[0]);
+}
+
+function SaveButton({ saved }: { saved: UseSavedResult }) {
+  return (
+    <Button variant="ghost" onPress={() => void saved.setSaved(!saved.isSaved)}>
+      {!saved.isSaved && <span aria-hidden>+</span>}{" "}
+      {saved.isSaved ? labels.removeFromLibrary : labels.addToLibrary}
+    </Button>
+  );
 }
 
 function seasonsOf(episodes: readonly EpisodeRef[]): number[] {
@@ -182,6 +198,14 @@ export function DetailScreen({
     poster: detail?.poster,
   });
 
+  const saved = useSaved({
+    id,
+    type,
+    name: detail?.name,
+    poster: detail?.poster,
+    year: yearOf(detail),
+  });
+
   const [picker, setPicker] = useState<{
     id: ContentId;
     type: MediaType;
@@ -262,6 +286,8 @@ export function DetailScreen({
           {!hasProvider && (
             <Callout tone="muted">{labels.detailNoProviderHint}</Callout>
           )}
+          {/* Its add-on may be gone: it can still leave the library. */}
+          {saved.isSaved && <SaveButton saved={saved} />}
         </>
       ) : (
         <DetailBody
@@ -270,6 +296,7 @@ export function DetailScreen({
           episodes={episodes}
           isDirectlyPlayable={isDirectlyPlayable}
           watched={watched}
+          saved={saved}
           onPlayMain={() => openPicker(id, type)}
           onPlayEpisode={(episodeId) => openPicker(episodeId, "series")}
         />
@@ -293,6 +320,7 @@ function DetailBody({
   episodes,
   isDirectlyPlayable,
   watched,
+  saved,
   onPlayMain,
   onPlayEpisode,
 }: {
@@ -302,10 +330,12 @@ function DetailBody({
   episodes: readonly EpisodeRef[];
   isDirectlyPlayable: boolean;
   watched: UseWatchedResult;
+  saved: UseSavedResult;
   onPlayMain: () => void;
   onPlayEpisode: (id: ContentId) => void;
 }) {
   const isWatched = watched.watchedIds.has(contentId);
+  const isLive = LIVE_TYPES.has(detail.type);
   const metaLine = [
     detail.released ?? detail.releaseInfo,
     detail.runtime,
@@ -369,32 +399,32 @@ function DetailBody({
           {metaLine.length > 0 && (
             <p style={{ color: "var(--sand-dim)" }}>{metaLine.join("  ·  ")}</p>
           )}
-          {isDirectlyPlayable && (
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                alignItems: "center",
-                gap: "0.6rem",
-              }}
-            >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: "0.6rem",
+            }}
+          >
+            {isDirectlyPlayable && (
               <Button onPress={onPlayMain}>
                 <span aria-hidden>▶</span> {labels.play}
               </Button>
-              {/* A live channel is never finished. */}
-              {watched.isReady && !LIVE_TYPES.has(detail.type) && (
-                <Button
-                  variant="ghost"
-                  onPress={() =>
-                    void watched.setWatched([contentId], !isWatched)
-                  }
-                >
-                  {isWatched ? labels.markUnwatched : labels.markWatched}
-                </Button>
-              )}
-              {isWatched && <Badge tone="cached">✓ {labels.watched}</Badge>}
-            </div>
-          )}
+            )}
+            {/* The library is for movies and shows, not live channels. */}
+            {saved.isReady && !isLive && <SaveButton saved={saved} />}
+            {/* A live channel is never finished. */}
+            {isDirectlyPlayable && watched.isReady && !isLive && (
+              <Button
+                variant="ghost"
+                onPress={() => void watched.setWatched([contentId], !isWatched)}
+              >
+                {isWatched ? labels.markUnwatched : labels.markWatched}
+              </Button>
+            )}
+            {isWatched && <Badge tone="cached">✓ {labels.watched}</Badge>}
+          </div>
           {detail.genres !== undefined && detail.genres.length > 0 && (
             <p
               style={{ color: "var(--sand-dim)", fontSize: "var(--fs-small)" }}

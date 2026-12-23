@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Spec §3, §10 step 8 — Library: continue-watching (ADR-0014) and watch history
-// (ADR-0024); watchlist later. Persists via the injected StorageAdapter.
+// Spec §3, §10 step 8 — Library: continue-watching (ADR-0014), watch history
+// (ADR-0024) and saved titles (ADR-0025). Persists via the injected StorageAdapter.
 // Pure TS: the clock is injectable (like the TTL cache) so eviction is testable
 // and defaults to Date.now(). Records are keyed by *detail* id — a series folds
 // to one entry pointing at the latest-watched episode, not one per episode.
 
 import type { StorageAdapter } from "../adapters/storage";
 import type { ContentId, MediaType } from "../types/ids";
+import { withTimeout } from "../addon/timeout";
 import { parseId } from "../metadata/parse-id";
-import { createWatchedStore } from "./watched";
+import { createSavedStore } from "./saved";
+import type { SavedTitle, SaveTarget } from "./saved";
+import { createWatchedStore, lastWatchedAt } from "./watched";
 import type { WatchedStoreDeps, WatchedTarget, WatchedTitle } from "./watched";
 
 /** A continue-watching record. `id` is the detail id (show id for a series) used
@@ -41,6 +44,19 @@ export interface ProgressInput {
   poster?: string;
 }
 
+/** A saved title, with how far along it is. */
+export interface LibraryTitle extends SavedTitle {
+  /** Watched episodes of a show; 1 for a watched movie. */
+  watchedCount: number;
+  /** 0..1 through the movie or episode that can be resumed, if any. */
+  progress?: number;
+  /** The id to open it with to resume: a resume point belongs to the id the
+   *  title was played under, which may be its other one (ADR-0024). */
+  resumeId?: ContentId;
+  /** When any of it was last played or marked as watched (epoch ms). */
+  lastWatchedAt?: number;
+}
+
 export interface Library {
   /**
    * Record progress for a playable item. A near-complete item (≥ 95%) is
@@ -67,6 +83,12 @@ export interface Library {
   ): Promise<void>;
   /** The watch history, one entry per title, most recent first. */
   listWatched(): Promise<WatchedTitle[]>;
+  /** Whether a title is in the library, whichever of its ids is given. */
+  isSaved(id: ContentId, type: MediaType): Promise<boolean>;
+  /** Add a title to the library or take it out. Its watch state stays. */
+  setSaved(title: SaveTarget, saved: boolean): Promise<void>;
+  /** The library, last added first. */
+  listSaved(): Promise<LibraryTitle[]>;
 }
 
 export interface LibraryDeps {
@@ -85,6 +107,8 @@ const MIN_POSITION_SEC = 15;
 /** Shorter than this is a clip shown in place of the title ("still
  *  downloading"), not the title. */
 const MIN_DURATION_SEC = 60;
+/** How long showing the library may wait to match a title's ids. */
+const ID_LOOKUP_WAIT_MS = 1000;
 
 /** The detail id for a content id: a series episode ("show:S:E") folds to its
  *  show id; a movie id is unchanged. */
@@ -106,6 +130,14 @@ export function createLibrary(deps: LibraryDeps): Library {
     now,
     resolveTitleId: deps.resolveTitleId,
   });
+  type TitleRef = Pick<WatchedTarget, "id" | "type">;
+  const filedId = (title: TitleRef) => watched.filedId(title, title.id);
+  /** For reads. The lookup goes on, so a later read has the answer. */
+  const filedIdSoon = (title: TitleRef) =>
+    withTimeout(filedId(title), ID_LOOKUP_WAIT_MS, "id lookup").catch(
+      () => title.id,
+    );
+  const saved = createSavedStore({ storage, now, filedId, filedIdSoon });
 
   /** An entry by its own detail id, else by the show an episode id names. */
   async function find(id: ContentId): Promise<ProgressEntry | null> {
@@ -150,6 +182,71 @@ export function createLibrary(deps: LibraryDeps): Library {
           }
         }),
     );
+  }
+
+  async function listSaved(): Promise<LibraryTitle[]> {
+    const [titles, storedHistory, entries] = await Promise.all([
+      saved.list(),
+      watched.list(),
+      listContinueWatching(),
+    ]);
+    const refOf = ({ id, type }: TitleRef) => `${type}/${id}`;
+    // All at once, so that they wait for slow lookups together. Continue
+    // watching goes by the id a title was opened with, which may be the other one.
+    const [filedIds, historyIds, entryIds] = await Promise.all([
+      Promise.all(titles.map(filedIdSoon)),
+      Promise.all(titles.length > 0 ? storedHistory.map(filedIdSoon) : []),
+      Promise.all(titles.length > 0 ? entries.map(filedIdSoon) : []),
+    ]);
+    // A title saved while its ids couldn't be matched is still stored under the
+    // id it was opened with. Show it as the title it is, and file it properly.
+    const byRef = new Map<string, SavedTitle>();
+    const refs = new Map<string, string>(); // as stored → as filed
+    titles.forEach((title, i) => {
+      const id = filedIds[i]!;
+      const ref = refOf({ id, type: title.type });
+      refs.set(refOf(title), ref);
+      if (!byRef.has(ref)) byRef.set(ref, { ...title, id });
+      if (id !== title.id) {
+        saved.refile(title, id).catch(() => undefined); // tried again next time
+      }
+    });
+    // The same goes for the history. It has to be moved before a title is opened
+    // by its new id, or its marks would seem to be gone.
+    const strays = storedHistory.flatMap((title, i) => {
+      const id = historyIds[i] ?? title.id;
+      return id === title.id ? [] : [watched.refile(title, id)];
+    });
+    await Promise.allSettled(strays);
+    const history = strays.length > 0 ? await watched.list() : storedHistory;
+    const watchedByRef = new Map(history.map((title) => [refOf(title), title]));
+    const progressByRef = new Map<string, ProgressEntry>();
+    // The list has the latest first, which is the one to keep.
+    entries.forEach((entry, i) => {
+      const id = entryIds[i] ?? entry.id;
+      const ref = refs.get(refOf(entry)) ?? refOf({ id, type: entry.type });
+      if (!progressByRef.has(ref)) progressByRef.set(ref, entry);
+    });
+    return [...byRef].map(([ref, title]) => {
+      const seen = watchedByRef.get(ref);
+      const entry = progressByRef.get(ref);
+      const last = Math.max(
+        seen === undefined ? 0 : lastWatchedAt(seen),
+        entry?.updatedAt ?? 0,
+      );
+      return {
+        ...title,
+        watchedCount: Object.keys(seen?.items ?? {}).length,
+        progress:
+          entry === undefined
+            ? undefined
+            : entry.durationSec > 0
+              ? Math.min(1, entry.positionSec / entry.durationSec)
+              : 0,
+        resumeId: entry?.id,
+        lastWatchedAt: last > 0 ? last : undefined,
+      };
+    });
   }
 
   return {
@@ -219,5 +316,10 @@ export function createLibrary(deps: LibraryDeps): Library {
     },
 
     listWatched: () => watched.list(),
+
+    isSaved: (id, type) => saved.has({ id, type }),
+    setSaved: (title, isSaved) =>
+      isSaved ? saved.add(title) : saved.remove(title),
+    listSaved,
   };
 }

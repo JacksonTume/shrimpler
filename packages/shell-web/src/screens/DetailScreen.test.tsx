@@ -260,6 +260,46 @@ describe("DetailScreen", () => {
     expect(await library.listWatched()).toEqual([]);
   });
 
+  it("adds a show to the library and takes it out", async () => {
+    const library = createLibrary({ storage: memoryStorage() });
+    renderDetail({
+      library,
+      id: "tt9",
+      type: "series",
+      resolver: createResolver({
+        resolveDetail: () =>
+          Promise.resolve({
+            id: "tt9",
+            type: "series",
+            name: "A Show",
+            releaseInfo: "2019–2022",
+          }),
+      }),
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: labels.addToLibrary }),
+    );
+    const undo = await screen.findByRole("button", {
+      name: labels.removeFromLibrary,
+    });
+    expect(await library.listSaved()).toMatchObject([
+      { id: "tt9", name: "A Show", year: 2019 },
+    ]);
+    fireEvent.click(undo);
+    await screen.findByRole("button", { name: labels.addToLibrary });
+    expect(await library.listSaved()).toEqual([]);
+  });
+
+  it("can take out a title that has no details any more", async () => {
+    const library = createLibrary({ storage: memoryStorage() });
+    await library.setSaved({ id: "tt1", type: "movie" }, true);
+    renderDetail({ library, resolver: createResolver() });
+    fireEvent.click(
+      await screen.findByRole("button", { name: labels.removeFromLibrary }),
+    );
+    await waitFor(async () => expect(await library.listSaved()).toEqual([]));
+  });
+
   it("marks an episode, then the rest of the season that is out", async () => {
     const library = createLibrary({ storage: memoryStorage() });
     renderDetail({

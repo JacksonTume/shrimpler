@@ -84,7 +84,8 @@ services are not wanted. Each item lands as its own PR.
       (2026-12-23, [ADR-0024](adr/ADR-0024-watch-history.md))
 - [ ] Continue watching moves on to the next episode (today, finishing an
       episode removes the show)
-- [ ] Library and watchlist, with sorting
+- [x] Library and watchlist, with sorting
+      (2026-12-23, [ADR-0025](adr/ADR-0025-library-saved-titles.md))
 - [ ] Hide watched titles
 - [ ] Backup and restore to a file, with no account
 

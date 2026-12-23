@@ -7,6 +7,7 @@ import { AddonManagerScreen } from "./screens/AddonManagerScreen";
 import { DetailScreen } from "./screens/DetailScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
+import { LibraryScreen } from "./screens/LibraryScreen";
 import { SearchScreen } from "./screens/SearchScreen";
 import { CatalogScreen } from "./screens/CatalogScreen";
 import { CategoriesScreen } from "./screens/CategoriesScreen";
@@ -192,6 +193,8 @@ export function App({ reloadCore }: AppProps) {
         <SettingsScreen onNavigate={navigate} reloadCore={reloadCore} />
       ) : route.screen === "history" ? (
         <HistoryScreen onNavigate={navigate} />
+      ) : route.screen === "library" ? (
+        <LibraryScreen onNavigate={navigate} view={route.view} />
       ) : route.screen === "search" ? (
         <SearchScreen onNavigate={navigate} initialQuery={route.query} />
       ) : route.screen === "categories" ? (

@@ -54,6 +54,22 @@ export type {
 export { useContinueWatching } from "./use-continue-watching";
 export type { UseContinueWatchingResult } from "./use-continue-watching";
 
+export { useSaved } from "./use-saved";
+export type { UseSavedResult } from "./use-saved";
+export {
+  arrangeLibrary,
+  DEFAULT_LIBRARY_VIEW,
+  isStarted,
+  LIBRARY_SORTS,
+  useLibrary,
+} from "./use-library";
+export type {
+  LibrarySort,
+  LibraryStatusFilter,
+  LibraryTypeFilter,
+  LibraryView,
+  UseLibraryResult,
+} from "./use-library";
 export { airedEpisodes, useWatched } from "./use-watched";
 export type { UseWatchedResult } from "./use-watched";
 

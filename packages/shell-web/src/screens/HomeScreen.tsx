@@ -2,7 +2,7 @@
 // Home screen. Empty-by-default per §9.1: no sources, no suggestions — the user
 // supplies everything. A wordmark hero, the continue-watching rail (when there is
 // progress), one row per catalog of the user's own addons (ADR-0019), and the
-// primary navigation as tiles into search, live/movies/series browse, the
+// primary navigation as tiles into search, the library, live/movies/series browse, the
 // source manager, and settings.
 
 import { useEffect } from "react";
@@ -24,6 +24,7 @@ const MOVIES_FOCUS_KEY = "HOME_MOVIES";
 const SERIES_FOCUS_KEY = "HOME_SERIES";
 const ADD_FOCUS_KEY = "HOME_ADD";
 const HISTORY_FOCUS_KEY = "HOME_HISTORY";
+const LIBRARY_FOCUS_KEY = "HOME_LIBRARY";
 const SETTINGS_FOCUS_KEY = "HOME_SETTINGS";
 
 function progressFraction(entry: ProgressEntry): number {
@@ -251,6 +252,14 @@ export function HomeScreen({ onNavigate }: NavigationProps) {
             onPress={() => onNavigate({ screen: "search" })}
           >
             {labels.searchTitle}
+          </Button>
+          <Button
+            variant="subtle"
+            focusKey={LIBRARY_FOCUS_KEY}
+            style={{ ...tileStyle, background: "var(--surface-2)" }}
+            onPress={() => onNavigate({ screen: "library" })}
+          >
+            {labels.libraryTitle}
           </Button>
         </div>
       </Card>
