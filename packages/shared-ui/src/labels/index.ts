@@ -252,6 +252,12 @@ export const labels = {
   streamsTitle: "Sources",
   streamsLoading: "Finding sources…",
   streamsEmpty: "No sources found.",
+  // Sources left out by the words in Settings (ADR-0030). The count goes first.
+  streamsAllHidden: "Every source names a word you hide.",
+  sourceHidden: "source hidden",
+  sourcesHidden: "sources hidden",
+  showHiddenSources: "Show",
+  hideHiddenSources: "Hide",
   // Guessed from the formats a source names (ADR-0023), hence "may".
   sourceNoSound: "May have no sound on this device",
   sourceNoPicture: "May not play on this device",
@@ -331,6 +337,22 @@ export const labels = {
     "A show counts as watched once you have seen every episode that is out. Search, your library and your history always show everything.",
   hideWatchedOff: "Show",
   hideWatchedOn: "Hide",
+  // Source preferences (ADR-0030).
+  qualityLabel: "Preferred quality",
+  qualityHint:
+    "Listed first when you choose a source. Lower ones come next, then higher ones. Sources that may not play here stay last.",
+  qualityAny: "Best first",
+  qualityNames: {
+    2160: "4K",
+    1080: "1080p",
+    720: "720p",
+    480: "480p",
+  },
+  hiddenWordsLabel: "Hide sources with these words",
+  hiddenWordsHint:
+    "Separate words with commas, for example: cam, 3d. Only whole words count. The list of sources says how many are hidden and can still show them.",
+  hiddenWordsActive: "Words in use",
+  hiddenWordsInactive: "No words set, so nothing is hidden",
   // Backup (ADR-0028).
   backupTitle: "Backup",
   backupHint:

@@ -69,8 +69,20 @@ export {
   onlyFilenameNamesFormat,
 } from "./ranking/index";
 export type { CanPlayCodec, MediaCodec, PlaybackIssue } from "./ranking/index";
-export { createStreamService } from "./streams/index";
-export type { StreamService, StreamServiceDeps } from "./streams/index";
+export {
+  createStreamService,
+  loadSourcePreferences,
+  parseHiddenWords,
+  QUALITY_CHOICES,
+  saveSourcePreferences,
+} from "./streams/index";
+export type {
+  QualityChoice,
+  RankedStreams,
+  SourcePreferences,
+  StreamService,
+  StreamServiceDeps,
+} from "./streams/index";
 export {
   BackupError,
   createBackup,

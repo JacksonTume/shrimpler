@@ -34,3 +34,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0027](ADR-0027-hide-watched-titles.md)               | Hiding watched titles in home rows and catalogs                      |
 | [ADR-0028](ADR-0028-backup-to-a-file.md)                  | Backup and restore to a file the user keeps                          |
 | [ADR-0029](ADR-0029-open-in-another-player.md)            | Opening a source in another player from the web                      |
+| [ADR-0030](ADR-0030-source-preferences.md)                | Source preferences: a quality to list first, and words that hide     |

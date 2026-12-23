@@ -45,7 +45,7 @@ describe("StreamService.getRankedStreams", () => {
       metadata: { resolveStreamId },
     });
 
-    const ranked = await service.getRankedStreams("tt1", "movie");
+    const { sources: ranked } = await service.getRankedStreams("tt1", "movie");
     expect(ranked.map((s) => s.id)).toEqual(["b", "a"]); // 1080p before 720p
     expect(getStreams).toHaveBeenCalledWith("tt1", "movie");
   });
@@ -70,7 +70,9 @@ describe("StreamService.getRankedStreams", () => {
       metadata: { resolveStreamId: () => Promise.resolve(null) },
     });
 
-    expect(await service.getRankedStreams("kitsu:5", "series")).toEqual([]);
+    expect(
+      (await service.getRankedStreams("kitsu:5", "series")).sources,
+    ).toEqual([]);
     expect(getStreams).not.toHaveBeenCalled();
   });
 
@@ -89,7 +91,7 @@ describe("StreamService.getRankedStreams", () => {
     });
     const service = createStreamService({ addons: { getStreams }, metadata });
 
-    const ranked = await service.getRankedStreams("iptv:x", "tv");
+    const { sources: ranked } = await service.getRankedStreams("iptv:x", "tv");
     expect(ranked).toEqual([live]);
     expect(getStreams).toHaveBeenCalledWith("iptv:x", "tv");
   });
@@ -113,7 +115,7 @@ describe("StreamService.getRankedStreams", () => {
       debrid,
     });
 
-    const ranked = await service.getRankedStreams("tt1", "movie");
+    const { sources: ranked } = await service.getRankedStreams("tt1", "movie");
     // Same resolution → the cached one (h2) wins the tie (ADR-0004).
     expect(ranked.map((s) => s.id)).toEqual(["cached", "uncached"]);
     expect(ranked[0]?.cached).toBe(true);
@@ -130,7 +132,7 @@ describe("StreamService.getRankedStreams", () => {
       ...deps,
       canPlayCodec: (codec) => codec !== "dts",
     });
-    expect(await limited.getRankedStreams("tt1", "movie")).toEqual([
+    expect((await limited.getRankedStreams("tt1", "movie")).sources).toEqual([
       playable,
       silent,
     ]);
@@ -138,11 +140,43 @@ describe("StreamService.getRankedStreams", () => {
     expect(limited.playbackIssue(playable)).toBeNull();
 
     const unlimited = createStreamService(deps);
-    expect(await unlimited.getRankedStreams("tt1", "movie")).toEqual([
+    expect((await unlimited.getRankedStreams("tt1", "movie")).sources).toEqual([
       silent,
       playable,
     ]);
     expect(unlimited.playbackIssue(silent)).toBeNull();
+  });
+
+  it("applies the preferred quality and hidden words, but not to live", async () => {
+    const service = createStreamService({
+      addons: {
+        getStreams: () =>
+          Promise.resolve([
+            source({ id: "uhd", title: "2160p" }),
+            source({ id: "cam", title: "1080p CAM" }),
+            source({ id: "hd", title: "1080p" }),
+          ]),
+      },
+      metadata: { resolveStreamId: () => Promise.resolve("tt1") },
+      loadPreferences: () =>
+        Promise.resolve({ quality: 1080, hiddenWords: ["cam"] }),
+    });
+    const ids = async (type: string) => {
+      const { sources, hidden } = await service.getRankedStreams("tt1", type);
+      return [sources.map((s) => s.id), hidden.map((s) => s.id)];
+    };
+    expect(await ids("movie")).toEqual([["hd", "uhd"], ["cam"]]);
+    expect(await ids("tv")).toEqual([["uhd", "cam", "hd"], []]);
+  });
+
+  it("shows everything when the preferences can't be read", async () => {
+    const service = createStreamService({
+      addons: { getStreams: () => Promise.resolve([source({ id: "a" })]) },
+      metadata: { resolveStreamId: () => Promise.resolve("tt1") },
+      loadPreferences: () => Promise.reject(new Error("blocked")),
+    });
+    const { sources } = await service.getRankedStreams("tt1", "movie");
+    expect(sources).toHaveLength(1);
   });
 
   it("survives a checkCached failure and still returns the ranked list", async () => {
@@ -160,7 +194,7 @@ describe("StreamService.getRankedStreams", () => {
       debrid,
     });
 
-    const ranked = await service.getRankedStreams("tt1", "movie");
+    const { sources: ranked } = await service.getRankedStreams("tt1", "movie");
     expect(ranked.map((s) => s.id)).toEqual(["a"]);
   });
 });

@@ -73,6 +73,29 @@ describe("rankStreams (ADR-0004)", () => {
     expect(ranked.map((s) => s.id)).toEqual(["unknown", "aac", "dts"]);
   });
 
+  it("puts the preferred resolution first, then lower, higher and unknown", () => {
+    const ranked = rankStreams(
+      [
+        source({ id: "unknown" }),
+        source({ id: "2160", title: "2160p", cached: true }),
+        source({ id: "1440", title: "1440p" }),
+        source({ id: "480", title: "480p" }),
+        source({ id: "720", title: "720p" }),
+        source({ id: "1080", title: "1080p" }),
+      ],
+      undefined,
+      1080,
+    );
+    expect(ranked.map((s) => s.id)).toEqual([
+      "1080",
+      "720",
+      "480",
+      "1440",
+      "2160",
+      "unknown",
+    ]);
+  });
+
   it("does not mutate its input", () => {
     const input = [source({ id: "a" }), source({ id: "b", title: "1080p" })];
     const copy = [...input];

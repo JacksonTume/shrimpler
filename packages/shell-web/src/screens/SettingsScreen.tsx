@@ -4,7 +4,8 @@
 // StorageAdapter, and applied by rebuilding the core (reloadCore, from the
 // composition root). TMDB is a metadata provider (presentation data only, §5.1)
 // and debrid services are stream resolvers — naming them is neutrality-safe.
-// Also whether watched titles are hidden (ADR-0027) and backups (ADR-0028).
+// Also which sources are listed first or hidden (ADR-0030), whether watched
+// titles are hidden (ADR-0027) and backups (ADR-0028).
 // Copy routes through labels.
 
 import { useEffect } from "react";
@@ -15,8 +16,10 @@ import {
   useBackup,
   useDebridSettings,
   useHideWatched,
+  useSourcePreferences,
   useTmdbSettings,
 } from "@shrimpler/shared-ui";
+import { QUALITY_CHOICES } from "@shrimpler/core";
 import type { DebridChoice } from "@shrimpler/shared-ui";
 import { setFocus, useBackHandler } from "../focus";
 import { BackupCard } from "../components/BackupCard";
@@ -168,14 +171,25 @@ function DebridPicker({
   );
 }
 
-/** Whether watched titles are left out of home rows and catalogs. */
-function WatchedTitlesCard() {
-  const { hideWatched, setHideWatched } = useHideWatched();
+/** A row of toggles of which one is on, with a hint. Applies at once. */
+function ChoiceCard<T extends string | number | boolean | null>({
+  label,
+  hint,
+  choices,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  choices: readonly { value: T; name: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
   return (
     <Card>
       <div
         role="group"
-        aria-label={labels.hideWatchedLabel}
+        aria-label={label}
         style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}
       >
         <div
@@ -185,17 +199,17 @@ function WatchedTitlesCard() {
             color: "var(--sand-dim)",
           }}
         >
-          {labels.hideWatchedLabel}
+          {label}
         </div>
-        {[false, true].map((hide) => (
+        {choices.map((choice) => (
           <Button
-            key={String(hide)}
+            key={choice.name}
             size="sm"
-            variant={hide === hideWatched ? "primary" : "ghost"}
-            aria-pressed={hide === hideWatched}
-            onPress={() => setHideWatched(hide)}
+            variant={choice.value === value ? "primary" : "ghost"}
+            aria-pressed={choice.value === value}
+            onPress={() => onChange(choice.value)}
           >
-            {hide ? labels.hideWatchedOn : labels.hideWatchedOff}
+            {choice.name}
           </Button>
         ))}
       </div>
@@ -206,9 +220,61 @@ function WatchedTitlesCard() {
           fontSize: "var(--fs-small)",
         }}
       >
-        {labels.hideWatchedHint}
+        {hint}
       </p>
     </Card>
+  );
+}
+
+/** Whether watched titles are left out of home rows and catalogs. */
+function WatchedTitlesCard() {
+  const { hideWatched, setHideWatched } = useHideWatched();
+  return (
+    <ChoiceCard
+      label={labels.hideWatchedLabel}
+      hint={labels.hideWatchedHint}
+      choices={[
+        { value: false, name: labels.hideWatchedOff },
+        { value: true, name: labels.hideWatchedOn },
+      ]}
+      value={hideWatched}
+      onChange={setHideWatched}
+    />
+  );
+}
+
+/** Which sources are listed first, and which are hidden (ADR-0030). */
+function SourcePreferencesCards() {
+  const preferences = useSourcePreferences();
+  return (
+    <>
+      <ChoiceCard
+        label={labels.qualityLabel}
+        hint={labels.qualityHint}
+        choices={[
+          { value: null, name: labels.qualityAny },
+          ...QUALITY_CHOICES.map((value) => ({
+            value,
+            name: labels.qualityNames[value],
+          })),
+        ]}
+        value={preferences.quality}
+        onChange={preferences.setQuality}
+      />
+      <SettingKey
+        label={labels.hiddenWordsLabel}
+        hint={labels.hiddenWordsHint}
+        value={preferences.hiddenWords}
+        onChangeText={preferences.setHiddenWords}
+        onSave={preferences.saveHiddenWords}
+        onClear={preferences.clearHiddenWords}
+        isSaving={false}
+        active={preferences.activeWords > 0}
+        activeLabel={`${labels.hiddenWordsActive}: ${preferences.activeWords}`}
+        inactiveLabel={labels.hiddenWordsInactive}
+        justSaved={preferences.justSaved}
+      />
+    </>
   );
 }
 
@@ -273,6 +339,7 @@ function StoredSettings({ reloadCore }: { reloadCore: () => Promise<void> }) {
           disabled={debrid.isSaving}
         />
       </SettingKey>
+      <SourcePreferencesCards />
       <WatchedTitlesCard />
     </>
   );

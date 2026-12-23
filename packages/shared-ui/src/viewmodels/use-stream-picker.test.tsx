@@ -8,7 +8,12 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Core, PlayableSource, StreamService } from "@shrimpler/core";
+import type {
+  Core,
+  PlayableSource,
+  RankedStreams,
+  StreamService,
+} from "@shrimpler/core";
 import { CoreProvider } from "../context/core-context";
 import { labels } from "../labels/index";
 import { useStreamPicker } from "./use-stream-picker";
@@ -17,12 +22,18 @@ function source(over: Partial<PlayableSource>): PlayableSource {
   return { id: over.id ?? "s", kind: "vod", ...over };
 }
 
+function ranked(...sources: PlayableSource[]): RankedStreams {
+  return { sources, hidden: [] };
+}
+
 function createFakeService(
   overrides: Partial<StreamService> = {},
 ): StreamService {
   return {
     getRankedStreams: vi.fn(() =>
-      Promise.resolve([source({ id: "a", title: "1080p", infoHash: "h1" })]),
+      Promise.resolve(
+        ranked(source({ id: "a", title: "1080p", infoHash: "h1" })),
+      ),
     ),
     resolveStream: vi.fn((s: PlayableSource) =>
       Promise.resolve({ ...s, url: "https://dl/x.mkv", cached: true }),
@@ -98,7 +109,7 @@ describe("useStreamPicker", () => {
     const resolveStream = vi.fn(() => Promise.resolve(null));
     const service = createFakeService({
       getRankedStreams: vi.fn(() =>
-        Promise.resolve([source({ id: "t", infoHash: "h1" })]),
+        Promise.resolve(ranked(source({ id: "t", infoHash: "h1" }))),
       ),
       resolveStream,
     });
@@ -132,11 +143,11 @@ describe("useStreamPicker", () => {
     let releaseFirst: (() => void) | undefined;
     const getRankedStreams = vi.fn((id: string) => {
       if (id === "tt1") {
-        return new Promise<PlayableSource[]>((resolve) => {
-          releaseFirst = () => resolve([source({ id: "old" })]);
+        return new Promise<RankedStreams>((resolve) => {
+          releaseFirst = () => resolve(ranked(source({ id: "old" })));
         });
       }
-      return Promise.resolve([source({ id: "new" })]);
+      return Promise.resolve(ranked(source({ id: "new" })));
     });
     const service = createFakeService({ getRankedStreams });
     const { result, rerender } = renderPicker(service);

@@ -129,7 +129,10 @@ async function main(): Promise<void> {
     console.log(`\n• ${item.name} (${item.id})`);
     const meta = await core.metadata.resolveDetail(item.id, item.type);
     console.log(`    meta: ${meta === null ? "none" : meta.name}`);
-    const streams = await core.streams.getRankedStreams(item.id, item.type);
+    const { sources: streams } = await core.streams.getRankedStreams(
+      item.id,
+      item.type,
+    );
     console.log(`    ranked streams: ${streams.length}`);
     const top = streams[0];
     if (top !== undefined) {
