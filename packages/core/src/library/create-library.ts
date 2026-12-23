@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Spec §3, §10 step 8 — Library: continue-watching (watchlist/installed-sources
-// later). Persists watch progress via the injected StorageAdapter (ADR-0014).
+// Spec §3, §10 step 8 — Library: continue-watching (ADR-0014) and watch history
+// (ADR-0024); watchlist later. Persists via the injected StorageAdapter.
 // Pure TS: the clock is injectable (like the TTL cache) so eviction is testable
 // and defaults to Date.now(). Records are keyed by *detail* id — a series folds
 // to one entry pointing at the latest-watched episode, not one per episode.
@@ -8,6 +8,8 @@
 import type { StorageAdapter } from "../adapters/storage";
 import type { ContentId, MediaType } from "../types/ids";
 import { parseId } from "../metadata/parse-id";
+import { createWatchedStore } from "./watched";
+import type { WatchedStoreDeps, WatchedTarget, WatchedTitle } from "./watched";
 
 /** A continue-watching record. `id` is the detail id (show id for a series) used
  *  to open detail; `playableId` is the exact movie/episode last watched, used to
@@ -29,6 +31,9 @@ export interface ProgressEntry {
 export interface ProgressInput {
   /** The playable content id (movie id, or episode id "show:S:E"). */
   id: ContentId;
+  /** The id its detail screen opens with. Without it, an episode's show is
+   *  guessed from the episode id, which only works for "show:S:E" ids. */
+  titleId?: ContentId;
   type: MediaType;
   positionSec: number;
   durationSec: number;
@@ -39,7 +44,7 @@ export interface ProgressInput {
 export interface Library {
   /**
    * Record progress for a playable item. A near-complete item (≥ 95%) is
-   * treated as watched and evicted from continue-watching; trivially small
+   * added to the watch history and leaves continue-watching; trivially small
    * progress (< 15s) is ignored so a brief open doesn't create an entry.
    */
   recordProgress(input: ProgressInput): Promise<void>;
@@ -50,12 +55,25 @@ export interface Library {
   listContinueWatching(): Promise<ProgressEntry[]>;
   /** Drop a continue-watching entry (id is a playable or detail id). */
   remove(id: ContentId): Promise<void>;
+  /** Which of a title's playable ids (the movie, or episodes) were watched. */
+  getWatchedIds(titleId: ContentId, type: MediaType): Promise<ContentId[]>;
+  /** Mark a movie or episodes as watched or not. Marking as watched also takes
+   *  them out of continue-watching. */
+  setWatched(
+    title: WatchedTarget,
+    ids: readonly ContentId[],
+    watched: boolean,
+  ): Promise<void>;
+  /** The watch history, one entry per title, most recent first. */
+  listWatched(): Promise<WatchedTitle[]>;
 }
 
 export interface LibraryDeps {
   storage: StorageAdapter;
   /** Injectable clock (default Date.now) so eviction timing is testable. */
   now?: () => number;
+  /** Files one title's history under one id (see watched.ts). */
+  resolveTitleId?: WatchedStoreDeps["resolveTitleId"];
 }
 
 const KEY_PREFIX = "library/cw/";
@@ -79,18 +97,45 @@ export function createLibrary(deps: LibraryDeps): Library {
   const { storage } = deps;
   const now = deps.now ?? (() => Date.now());
   const keyOf = (detailId: ContentId): string => `${KEY_PREFIX}${detailId}`;
+  const watched = createWatchedStore({
+    storage,
+    now,
+    resolveTitleId: deps.resolveTitleId,
+  });
+
+  /** An entry by its own detail id, else by the show an episode id names. */
+  async function find(id: ContentId): Promise<ProgressEntry | null> {
+    return (
+      (await storage.get<ProgressEntry>(keyOf(id))) ??
+      (await storage.get<ProgressEntry>(keyOf(detailIdOf(id))))
+    );
+  }
+
+  async function listContinueWatching(): Promise<ProgressEntry[]> {
+    const keys = await storage.keys(KEY_PREFIX);
+    const entries = await Promise.all(
+      keys.map((key) => storage.get<ProgressEntry>(key)),
+    );
+    return entries
+      .filter((entry): entry is ProgressEntry => entry !== null)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
 
   return {
     async recordProgress(input: ProgressInput): Promise<void> {
-      const detailId = detailIdOf(input.id);
+      const detailId = input.titleId ?? detailIdOf(input.id);
       const key = keyOf(detailId);
 
-      // Finished → evict rather than persist a completed item.
+      // Finished → into the history, and out of continue-watching.
       if (
         input.durationSec > 0 &&
         input.positionSec / input.durationSec >= COMPLETE_RATIO
       ) {
-        await storage.delete(key);
+        const { type, name, poster } = input;
+        await Promise.all([
+          storage.delete(key),
+          watched.add({ id: detailId, type, name, poster }, [input.id], true),
+        ]);
         return;
       }
       // Too early to be a meaningful resume point.
@@ -114,22 +159,37 @@ export function createLibrary(deps: LibraryDeps): Library {
       await storage.set(key, entry);
     },
 
-    getEntry(id: ContentId): Promise<ProgressEntry | null> {
-      return storage.get<ProgressEntry>(keyOf(detailIdOf(id)));
+    getEntry: find,
+
+    listContinueWatching,
+
+    async remove(id: ContentId): Promise<void> {
+      const entry = await find(id);
+      if (entry !== null) await storage.delete(keyOf(entry.id));
     },
 
-    async listContinueWatching(): Promise<ProgressEntry[]> {
-      const keys = await storage.keys(KEY_PREFIX);
-      const entries = await Promise.all(
-        keys.map((key) => storage.get<ProgressEntry>(key)),
+    getWatchedIds: (titleId, type) => watched.ids({ id: titleId, type }),
+
+    async setWatched(title, ids, isWatched): Promise<void> {
+      if (!isWatched) {
+        await watched.remove(title, ids);
+        return;
+      }
+      // Marking a season keeps the dates of the episodes already watched.
+      await watched.add(title, ids, false);
+      const marked = new Set(
+        await Promise.all(ids.map((id) => watched.filedId(title, id))),
       );
-      return entries
-        .filter((entry): entry is ProgressEntry => entry !== null)
-        .sort((a, b) => b.updatedAt - a.updatedAt);
+      for (const entry of await listContinueWatching()) {
+        if (
+          entry.type === title.type &&
+          marked.has(await watched.filedId(entry, entry.playableId))
+        ) {
+          await storage.delete(keyOf(entry.id));
+        }
+      }
     },
 
-    remove(id: ContentId): Promise<void> {
-      return storage.delete(keyOf(detailIdOf(id)));
-    },
+    listWatched: () => watched.list(),
   };
 }

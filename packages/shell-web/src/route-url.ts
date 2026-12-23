@@ -15,6 +15,7 @@
 //   #/search/<query>       Search, re-run
 //   #/sources              Sources/addons  #/movies/all      Movies · All
 //   #/settings             Settings        #/series/none     Series · Uncategorized
+//   #/history              Watch history
 //   #/detail/tv/iptv%3A…   Detail          #/watch  → Home (playback not restorable)
 //   #/browse/<manifest>/<type>/<catalog>[/<genre>]   One addon catalog
 
@@ -63,6 +64,8 @@ export function routeToHash(route: Route): string {
       return "/sources";
     case "settings":
       return "/settings";
+    case "history":
+      return "/history";
     case "categories": {
       const kind = KIND_BY_CATALOG[route.catalogId];
       return kind === undefined ? "/" : `/${kind}`;
@@ -119,6 +122,8 @@ export function hashToRoute(hash: string): Route {
       return { screen: "addons" };
     case "settings":
       return { screen: "settings" };
+    case "history":
+      return { screen: "history" };
     case "browse": {
       if (!a || !b || !c) {
         return { screen: "home" };

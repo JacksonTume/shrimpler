@@ -14,6 +14,7 @@ export type Route =
   | { screen: "home" }
   | { screen: "addons" }
   | { screen: "settings" }
+  | { screen: "history" }
   // `query` restores the last search when coming Back from a result.
   | { screen: "search"; query?: string }
   // The category list for a catalog (drill-down step 1) — pick a group before
@@ -65,6 +66,9 @@ export type Route =
       contentId: ContentId;
       type: MediaType;
       title?: string;
+      /** The movie or show itself, as opened on the detail screen. */
+      titleId?: ContentId;
+      titleName?: string;
       poster?: string;
       back: Route;
       /** Where "Next episode" goes (a detail route with autoPlay), if any. */

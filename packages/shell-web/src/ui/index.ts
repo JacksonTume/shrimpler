@@ -11,6 +11,7 @@ export { EmptyState } from "./EmptyState";
 export { ListRow } from "./ListRow";
 export { PosterCard } from "./PosterCard";
 export { PosterGrid, Rail, SectionHeading } from "./Rail";
+export { PosterThumb } from "./PosterThumb";
 export { Screen } from "./Screen";
 export { Spinner } from "./Spinner";
 export { TextField } from "./TextField";

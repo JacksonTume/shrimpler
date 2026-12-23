@@ -30,6 +30,19 @@ export const labels = {
   continueWatching: "Continue watching",
   removeFromContinue: "Remove",
 
+  // Watch history (ADR-0024). Filled in by finishing something, or by hand.
+  historyTitle: "Watch history",
+  historyEmpty: "Nothing watched yet",
+  historyEmptyHint:
+    "Movies and episodes show up here when you finish them or mark them as watched.",
+  episodeWatched: "episode watched",
+  episodesWatched: "episodes watched",
+  watched: "Watched",
+  markWatched: "Mark as watched",
+  markUnwatched: "Mark as not watched",
+  markSeasonWatched: "Mark season as watched",
+  markSeasonUnwatched: "Mark season as not watched",
+
   // Core-vocabulary → user-facing renames (§9.2 table).
   source: "Source",
   sources: "Sources",

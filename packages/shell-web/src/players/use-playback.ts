@@ -31,7 +31,9 @@ export interface PlaybackTarget {
   source: PlayableSource;
   contentId: ContentId;
   type: MediaType;
-  title?: string;
+  /** The movie or show it belongs to, for continue-watching and history. */
+  titleId?: ContentId;
+  titleName?: string;
   poster?: string;
 }
 
@@ -72,6 +74,8 @@ export interface Playback {
   pickSubtitle(track: TrackInfo | null): void;
   pickAudio(id: string): void;
   setSubtitleDelay(sec: number): void;
+  /** Count this as watched to the end, e.g. when leaving during the credits. */
+  finish(): void;
   /** Load the source again, from where it stopped. */
   retry(): void;
 }
@@ -83,7 +87,8 @@ export function usePlayback({
   source,
   contentId,
   type,
-  title,
+  titleId,
+  titleName,
   poster,
 }: PlaybackTarget): Playback {
   // Live streams have no fixed duration: no resume, and continue-watching must
@@ -113,8 +118,9 @@ export function usePlayback({
 
   const { resumePositionSec, record, flush } = useWatchProgress({
     id: contentId,
+    titleId,
     type,
-    name: title,
+    name: titleName,
     poster,
   });
   // The player effect must not re-run (and reload) when these change.
@@ -374,6 +380,12 @@ export function usePlayback({
     if (wasEnded) player.play(); // going back from the end means "watch it"
   }, []);
 
+  // Saved when the player closes, which is also what keeps that last save from
+  // putting it back in continue watching.
+  const finish = useCallback(() => {
+    positionRef.current = durationRef.current;
+  }, []);
+
   const retry = useCallback(() => {
     if (positionRef.current > 0) restartAt.current = positionRef.current;
     restoreSubtitle.current = activeSubtitle;
@@ -413,6 +425,7 @@ export function usePlayback({
     pickSubtitle,
     pickAudio,
     setSubtitleDelay,
+    finish,
     retry,
   };
 }

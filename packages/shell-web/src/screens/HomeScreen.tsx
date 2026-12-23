@@ -23,6 +23,7 @@ const LIVE_FOCUS_KEY = "HOME_LIVE";
 const MOVIES_FOCUS_KEY = "HOME_MOVIES";
 const SERIES_FOCUS_KEY = "HOME_SERIES";
 const ADD_FOCUS_KEY = "HOME_ADD";
+const HISTORY_FOCUS_KEY = "HOME_HISTORY";
 const SETTINGS_FOCUS_KEY = "HOME_SETTINGS";
 
 function progressFraction(entry: ProgressEntry): number {
@@ -257,6 +258,14 @@ export function HomeScreen({ onNavigate }: NavigationProps) {
       {isIptvEnabled() && <LiveTvSection onNavigate={onNavigate} />}
 
       <div style={tileRowStyle}>
+        <Button
+          variant="ghost"
+          focusKey={HISTORY_FOCUS_KEY}
+          style={tileStyle}
+          onPress={() => onNavigate({ screen: "history" })}
+        >
+          {labels.historyTitle}
+        </Button>
         <Button
           variant="ghost"
           focusKey={ADD_FOCUS_KEY}

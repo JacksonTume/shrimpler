@@ -54,6 +54,15 @@ export type {
 export { useContinueWatching } from "./use-continue-watching";
 export type { UseContinueWatchingResult } from "./use-continue-watching";
 
+export { airedEpisodes, useWatched } from "./use-watched";
+export type { UseWatchedResult } from "./use-watched";
+
+export { useWatchHistory } from "./use-watch-history";
+export type {
+  UseWatchHistoryResult,
+  WatchHistoryEntry,
+} from "./use-watch-history";
+
 export { useTmdbSettings, TMDB_API_KEY_STORAGE_KEY } from "./use-tmdb-settings";
 export type { UseTmdbSettingsResult } from "./use-tmdb-settings";
 

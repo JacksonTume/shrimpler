@@ -29,6 +29,9 @@ function fakeLibrary(entries: ProgressEntry[]): Library {
     getEntry: vi.fn(() => Promise.resolve(null)),
     listContinueWatching: vi.fn(() => Promise.resolve(entries)),
     remove: vi.fn(() => Promise.resolve()),
+    getWatchedIds: vi.fn(() => Promise.resolve<string[]>([])),
+    setWatched: vi.fn(() => Promise.resolve()),
+    listWatched: vi.fn(() => Promise.resolve([])),
   };
 }
 

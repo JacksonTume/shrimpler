@@ -18,6 +18,9 @@ function createFakeLibrary(overrides: Partial<Library> = {}): Library {
     getEntry: vi.fn(() => Promise.resolve<ProgressEntry | null>(null)),
     listContinueWatching: vi.fn(() => Promise.resolve<ProgressEntry[]>([])),
     remove: vi.fn(() => Promise.resolve()),
+    getWatchedIds: vi.fn(() => Promise.resolve<string[]>([])),
+    setWatched: vi.fn(() => Promise.resolve()),
+    listWatched: vi.fn(() => Promise.resolve([])),
     ...overrides,
   };
 }
@@ -108,6 +111,22 @@ describe("useWatchProgress", () => {
     expect(library.recordProgress).toHaveBeenCalledTimes(2);
     expect(library.recordProgress).toHaveBeenLastCalledWith(
       expect.objectContaining({ positionSec: 31 }),
+    );
+  });
+
+  it("looks up and saves an episode under the title it was opened from", async () => {
+    const library = createFakeLibrary();
+    const { result } = renderProgress(library, {
+      id: "kitsu:12:5",
+      titleId: "kitsu:12",
+      type: "series",
+    });
+    await waitFor(() =>
+      expect(library.getEntry).toHaveBeenCalledWith("kitsu:12"),
+    );
+    act(() => result.current.flush(300, 3000));
+    expect(library.recordProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "kitsu:12:5", titleId: "kitsu:12" }),
     );
   });
 });

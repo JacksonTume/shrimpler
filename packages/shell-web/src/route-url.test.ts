@@ -18,6 +18,8 @@ describe("routeToHash", () => {
     expect(routeToHash({ screen: "search", query: "  " })).toBe("/search");
     expect(routeToHash({ screen: "addons" })).toBe("/sources");
     expect(routeToHash({ screen: "settings" })).toBe("/settings");
+    expect(routeToHash({ screen: "history" })).toBe("/history");
+    expect(hashToRoute("#/history")).toEqual({ screen: "history" });
   });
 
   it("maps categories and filtered catalogs to short kind slugs", () => {

@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Watch history (ADR-0024): which movies and episodes were finished, and when.
+// One record per title, so opening a show reads one key however long it is.
+// A title found through a metadata provider ("tmdb:1") and through an addon
+// ("tt1") is the same title: `resolveTitleId` maps both to one record.
+
+import type { StorageAdapter } from "../adapters/storage";
+import type { ContentId, MediaType } from "../types/ids";
+
+/** The title being marked: a movie, or the show an episode belongs to. */
+export interface WatchedTarget {
+  id: ContentId;
+  type: MediaType;
+  /** Display snapshot for the history list. */
+  name?: string;
+  poster?: string;
+}
+
+/** One title in the watch history. */
+export interface WatchedTitle extends WatchedTarget {
+  /** When each movie/episode was last finished or marked (epoch ms), by id. */
+  items: Record<ContentId, number>;
+}
+
+export interface WatchedStoreDeps {
+  storage: StorageAdapter;
+  now: () => number;
+  /** The id a title is filed under, or null when it can't be told right now. */
+  resolveTitleId?: (
+    id: ContentId,
+    type: MediaType,
+  ) => Promise<ContentId | null>;
+}
+
+export interface WatchedStore {
+  /** Watched movie/episode ids of a title. When the title has two ids, each
+   *  item is listed under both: a "tmdb:1" show can have "tt1:2:3" episodes. */
+  ids(title: Pick<WatchedTarget, "id" | "type">): Promise<ContentId[]>;
+  /** Mark as watched. `restamp` moves already-watched items to now. */
+  add(
+    title: WatchedTarget,
+    ids: readonly ContentId[],
+    restamp: boolean,
+  ): Promise<void>;
+  remove(
+    title: Pick<WatchedTarget, "id" | "type">,
+    ids: readonly ContentId[],
+  ): Promise<void>;
+  /** The id an item is filed under, to compare items of titles that may have
+   *  been opened with different ids. */
+  filedId(
+    title: Pick<WatchedTarget, "id" | "type">,
+    item: ContentId,
+  ): Promise<ContentId>;
+  /** Every title with something watched, most recent first. */
+  list(): Promise<WatchedTitle[]>;
+}
+
+const KEY_PREFIX = "library/watched/";
+
+/** When a title was last watched (epoch ms). */
+export function lastWatchedAt(title: Pick<WatchedTitle, "items">): number {
+  return Math.max(0, ...Object.values(title.items));
+}
+
+/** Move an id from one title id to another: "tmdb:1:2:3" → "tt1:2:3". */
+function rebase(id: ContentId, from: ContentId, to: ContentId): ContentId {
+  if (id === from) return to;
+  return id.startsWith(`${from}:`) ? to + id.slice(from.length) : id;
+}
+
+export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
+  const { storage, now, resolveTitleId } = deps;
+  // The type is part of the key: "tmdb:1" is both a movie and a show.
+  const keyOf = (id: ContentId, type: MediaType): string =>
+    `${KEY_PREFIX}${type}/${id}`;
+
+  const resolve = async ({
+    id,
+    type,
+  }: Pick<WatchedTarget, "id" | "type">): Promise<ContentId> =>
+    (await resolveTitleId?.(id, type).catch(() => null)) ?? id;
+
+  // Each change reads a record and writes it back, so they run one at a time.
+  // Reads join the queue: a screen opened right after the player closes sees
+  // what the player just wrote.
+  let queue: Promise<unknown> = Promise.resolve();
+  function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const run = queue.then(task);
+    queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /** The title's record, plus whatever was filed under its other id while the
+   *  mapping between the two was unavailable. */
+  async function load(title: Pick<WatchedTarget, "id" | "type">) {
+    const id = await resolve(title);
+    const record = await storage.get<WatchedTitle>(keyOf(id, title.type));
+    const stray =
+      id === title.id
+        ? null
+        : await storage.get<WatchedTitle>(keyOf(title.id, title.type));
+    const items: Record<ContentId, number> = { ...record?.items };
+    for (const [item, at] of Object.entries(stray?.items ?? {})) {
+      const key = rebase(item, title.id, id);
+      items[key] = Math.max(items[key] ?? 0, at);
+    }
+    return { id, items, saved: record ?? stray };
+  }
+
+  async function save(title: WatchedTitle, usedId: ContentId): Promise<void> {
+    if (Object.keys(title.items).length > 0) {
+      await storage.set(keyOf(title.id, title.type), title);
+    } else {
+      await storage.delete(keyOf(title.id, title.type));
+    }
+    if (usedId !== title.id) {
+      await storage.delete(keyOf(usedId, title.type));
+    }
+  }
+
+  return {
+    ids: (title) =>
+      enqueue(async () => {
+        const { id, items } = await load(title);
+        const filed = Object.keys(items);
+        const asOpened = filed.map((item) => rebase(item, id, title.id));
+        return [...new Set([...asOpened, ...filed])];
+      }),
+
+    add: (title, ids, restamp) =>
+      enqueue(async () => {
+        const { id, items, saved } = await load(title);
+        const at = now();
+        for (const item of ids) {
+          const key = rebase(item, title.id, id);
+          if (restamp || items[key] === undefined) items[key] = at;
+        }
+        await save(
+          {
+            id,
+            type: title.type,
+            name: title.name ?? saved?.name,
+            poster: title.poster ?? saved?.poster,
+            items,
+          },
+          title.id,
+        );
+      }),
+
+    remove: (title, ids) =>
+      enqueue(async () => {
+        const { id, items, saved } = await load(title);
+        if (saved === null) return;
+        for (const item of ids) delete items[rebase(item, title.id, id)];
+        await save({ ...saved, id, items }, title.id);
+      }),
+
+    filedId: async (title, item) =>
+      rebase(item, title.id, await resolve(title)),
+
+    list: () =>
+      enqueue(async () => {
+        const keys = await storage.keys(KEY_PREFIX);
+        const titles = await Promise.all(
+          keys.map((key) => storage.get<WatchedTitle>(key)),
+        );
+        return titles
+          .filter((title): title is WatchedTitle => title !== null)
+          .sort((a, b) => lastWatchedAt(b) - lastWatchedAt(a));
+      }),
+  };
+}

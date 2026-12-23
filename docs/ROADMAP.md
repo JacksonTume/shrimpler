@@ -80,9 +80,8 @@ services are not wanted. Each item lands as its own PR.
 
 **W2. Watch history and library**
 
-- [ ] Watched history, with "mark as watched" for an episode, season or film.
-      Needs a new ADR: ADR-0014 deletes finished titles. Do this first; most
-      later items depend on it.
+- [x] Watched history, with "mark as watched" for an episode, season or film
+      (2026-12-23, [ADR-0024](adr/ADR-0024-watch-history.md))
 - [ ] Continue watching moves on to the next episode (today, finishing an
       episode removes the show)
 - [ ] Library and watchlist, with sorting

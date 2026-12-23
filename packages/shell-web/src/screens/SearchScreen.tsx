@@ -14,6 +14,7 @@ import {
   Button,
   Callout,
   ListRow,
+  PosterThumb,
   Screen,
   SectionHeading,
   TextField,
@@ -27,30 +28,6 @@ function resultLabel(item: MetaPreview): string {
   return item.releaseInfo !== undefined
     ? `${item.name} (${item.releaseInfo})`
     : item.name;
-}
-
-function PosterThumb({ src }: { src?: string }) {
-  return (
-    <span
-      style={{
-        width: 40,
-        height: 56,
-        flexShrink: 0,
-        borderRadius: "var(--r-sm)",
-        overflow: "hidden",
-        background: "var(--surface-2)",
-        display: "block",
-      }}
-    >
-      {src !== undefined && (
-        <img
-          src={src}
-          alt=""
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        />
-      )}
-    </span>
-  );
 }
 
 interface SearchScreenProps extends NavigationProps {

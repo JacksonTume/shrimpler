@@ -6,6 +6,7 @@ import { HomeScreen } from "./screens/HomeScreen";
 import { AddonManagerScreen } from "./screens/AddonManagerScreen";
 import { DetailScreen } from "./screens/DetailScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
+import { HistoryScreen } from "./screens/HistoryScreen";
 import { SearchScreen } from "./screens/SearchScreen";
 import { CatalogScreen } from "./screens/CatalogScreen";
 import { CategoriesScreen } from "./screens/CategoriesScreen";
@@ -189,6 +190,8 @@ export function App({ reloadCore }: AppProps) {
         <AddonManagerScreen onNavigate={navigate} reloadCore={reloadCore} />
       ) : route.screen === "settings" ? (
         <SettingsScreen onNavigate={navigate} reloadCore={reloadCore} />
+      ) : route.screen === "history" ? (
+        <HistoryScreen onNavigate={navigate} />
       ) : route.screen === "search" ? (
         <SearchScreen onNavigate={navigate} initialQuery={route.query} />
       ) : route.screen === "categories" ? (
@@ -231,6 +234,8 @@ export function App({ reloadCore }: AppProps) {
           contentId={route.contentId}
           type={route.type}
           title={route.title}
+          titleId={route.titleId}
+          titleName={route.titleName}
           poster={route.poster}
           back={route.back}
           next={route.next}

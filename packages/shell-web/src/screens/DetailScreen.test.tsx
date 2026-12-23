@@ -15,12 +15,15 @@ import { CoreProvider, labels } from "@shrimpler/shared-ui";
 import type {
   Core,
   EpisodeRef,
+  Library,
   MediaType,
   MetaDetail,
   MetadataProvider,
   MetadataResolver,
   PlaybackIssue,
+  StorageAdapter,
 } from "@shrimpler/core";
+import { createLibrary } from "@shrimpler/core";
 import {
   destroyFocusEngine,
   handleBack,
@@ -43,6 +46,18 @@ function createResolver(
   };
 }
 
+function memoryStorage(): StorageAdapter {
+  const store = new Map<string, unknown>();
+  return {
+    get: <T,>(key: string) =>
+      Promise.resolve((store.get(key) as T | undefined) ?? null),
+    set: (key, value) => Promise.resolve(void store.set(key, value)),
+    delete: (key) => Promise.resolve(void store.delete(key)),
+    keys: (prefix = "") =>
+      Promise.resolve([...store.keys()].filter((k) => k.startsWith(prefix))),
+  };
+}
+
 function renderDetail(options: {
   resolver: MetadataResolver;
   id?: string;
@@ -53,9 +68,11 @@ function renderDetail(options: {
   autoPlay?: string;
   getRankedStreams?: (id: string) => Promise<unknown[]>;
   playbackIssue?: () => PlaybackIssue | null;
+  library?: Library;
 }) {
   const core = {
     metadata: options.resolver,
+    library: options.library ?? createLibrary({ storage: memoryStorage() }),
     providers: options.providers ?? [],
     streams: {
       getRankedStreams: options.getRankedStreams ?? (() => Promise.resolve([])),
@@ -218,6 +235,66 @@ describe("DetailScreen", () => {
     );
     await waitFor(() => expect(screen.getByText(/Return/)).toBeDefined());
     expect(screen.queryByText(/Pilot/)).toBeNull();
+  });
+
+  it("marks a movie as watched and back", async () => {
+    const library = createLibrary({ storage: memoryStorage() });
+    renderDetail({
+      library,
+      resolver: createResolver({
+        resolveDetail: () =>
+          Promise.resolve({ id: "tt1", type: "movie", name: "A Film" }),
+      }),
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: labels.markWatched }),
+    );
+    const undo = await screen.findByRole("button", {
+      name: labels.markUnwatched,
+    });
+    expect(await library.listWatched()).toMatchObject([
+      { id: "tt1", name: "A Film" },
+    ]);
+    fireEvent.click(undo);
+    await screen.findByRole("button", { name: labels.markWatched });
+    expect(await library.listWatched()).toEqual([]);
+  });
+
+  it("marks an episode, then the rest of the season that is out", async () => {
+    const library = createLibrary({ storage: memoryStorage() });
+    renderDetail({
+      library,
+      id: "tt9",
+      type: "series",
+      resolver: createResolver({
+        resolveDetail: () =>
+          Promise.resolve({ id: "tt9", type: "series", name: "A Show" }),
+        resolveEpisodes: () =>
+          Promise.resolve([
+            { id: "tt9:1:1", season: 1, episode: 1, name: "Pilot" },
+            { id: "tt9:1:2", season: 1, episode: 2, released: "2001-01-01" },
+            { id: "tt9:1:3", season: 1, episode: 3, released: "2999-01-01" },
+            { id: "tt9:2:1", season: 2, episode: 1 },
+          ]),
+      }),
+    });
+    const toggle = await screen.findByRole("button", {
+      name: `${labels.watched}: 1. Pilot`,
+    });
+    await waitFor(() => expect(toggle).toHaveProperty("disabled", false));
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(toggle.getAttribute("aria-pressed")).toBe("true"),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.markSeasonWatched }),
+    );
+    await screen.findByRole("button", { name: labels.markSeasonUnwatched });
+    expect(await library.getWatchedIds("tt9", "series")).toEqual([
+      "tt9:1:1",
+      "tt9:1:2",
+    ]);
   });
 
   it("shows the empty state and the no-provider hint", async () => {

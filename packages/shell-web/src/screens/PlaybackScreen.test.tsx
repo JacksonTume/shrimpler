@@ -75,8 +75,8 @@ async function press(key: string): Promise<void> {
 }
 
 /** Mount the player with its <video> posing as 100 s into a playing file. */
-function playableVideo() {
-  renderPlayer(fakeCore());
+function playableVideo(core = fakeCore(), next?: Route) {
+  renderPlayer(core, next);
   const video = document.querySelector("video")!;
   const play = vi.fn(() => Promise.resolve());
   const pause = vi.fn();
@@ -338,5 +338,37 @@ describe("PlaybackScreen controls", () => {
       }),
     );
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(next));
+  });
+
+  it("counts an episode as finished when Next is taken near the end", async () => {
+    const core = fakeCore();
+    const { video } = playableVideo(core, { screen: "home" });
+    act(() => {
+      video.currentTime = 920; // 92%, below the watched threshold
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: new RegExp(labels.nextEpisode),
+      }),
+    );
+    cleanup();
+    expect(core.library.recordProgress).toHaveBeenLastCalledWith(
+      expect.objectContaining({ positionSec: 1000, durationSec: 1000 }),
+    );
+  });
+
+  it("does not when Next is taken earlier", () => {
+    const core = fakeCore();
+    const { video } = playableVideo(core, { screen: "home" });
+    act(() => {
+      video.currentTime = 500;
+      video.dispatchEvent(new Event("timeupdate"));
+    });
+    fireEvent.click(screen.getByRole("button", { name: labels.nextEpisode }));
+    cleanup();
+    expect(core.library.recordProgress).toHaveBeenLastCalledWith(
+      expect.objectContaining({ positionSec: 500 }),
+    );
   });
 });
