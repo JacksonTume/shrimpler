@@ -70,12 +70,14 @@ export {
 export type { CanPlayCodec, MediaCodec, PlaybackIssue } from "./ranking/index";
 export { createStreamService } from "./streams/index";
 export type { StreamService, StreamServiceDeps } from "./streams/index";
-export { createLibrary } from "./library/index";
+export { createLibrary, lastWatchedAt } from "./library/index";
 export type {
   Library,
   LibraryDeps,
   ProgressEntry,
   ProgressInput,
+  WatchedTarget,
+  WatchedTitle,
 } from "./library/index";
 export {
   parseM3U,

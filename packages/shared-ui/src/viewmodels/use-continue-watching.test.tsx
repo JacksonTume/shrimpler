@@ -28,6 +28,9 @@ function createFakeLibrary(overrides: Partial<Library> = {}): Library {
     getEntry: vi.fn(() => Promise.resolve<ProgressEntry | null>(null)),
     listContinueWatching: vi.fn(() => Promise.resolve<ProgressEntry[]>([])),
     remove: vi.fn(() => Promise.resolve()),
+    getWatchedIds: vi.fn(() => Promise.resolve<string[]>([])),
+    setWatched: vi.fn(() => Promise.resolve()),
+    listWatched: vi.fn(() => Promise.resolve([])),
     ...overrides,
   };
 }

@@ -119,8 +119,11 @@ interface PlaybackScreenProps {
   /** The content identity being played — drives continue-watching progress. */
   contentId: ContentId;
   type: MediaType;
-  /** Display snapshot for the continue-watching row. */
+  /** What the player shows, e.g. "A Show · S1E2". */
   title?: string;
+  /** The movie or show itself, for continue-watching and history. */
+  titleId?: ContentId;
+  titleName?: string;
   poster?: string;
   /** Where Back returns to (the detail it launched from). */
   back: Route;
@@ -134,12 +137,21 @@ export function PlaybackScreen({
   contentId,
   type,
   title,
+  titleId,
+  titleName,
   poster,
   back,
   next,
   onNavigate,
 }: PlaybackScreenProps) {
-  const playback = usePlayback({ source, contentId, type, title, poster });
+  const playback = usePlayback({
+    source,
+    contentId,
+    type,
+    titleId,
+    titleName,
+    poster,
+  });
   const { isLive, status, positionSec, durationSec, failed, volume, muted } =
     playback;
 

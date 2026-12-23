@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Spec §3 — Library/state: continue-watching (watchlist + installed sources
-// later). Persisted via the injected StorageAdapter (ADR-0014).
+// Spec §3 — Library/state: continue-watching (ADR-0014) and watch history
+// (ADR-0024); watchlist later. Persisted via the injected StorageAdapter.
 export { createLibrary } from "./create-library";
 export type {
   Library,
@@ -8,3 +8,5 @@ export type {
   ProgressEntry,
   ProgressInput,
 } from "./create-library";
+export { lastWatchedAt } from "./watched";
+export type { WatchedTarget, WatchedTitle } from "./watched";

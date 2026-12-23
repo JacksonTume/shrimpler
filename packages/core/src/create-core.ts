@@ -32,6 +32,9 @@ import type {
   AddonEngineTimeouts,
 } from "./addon/index";
 
+/** A title's IMDb id doesn't change; the expiry only bounds the cache. */
+const TITLE_ID_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+
 /**
  * Subsystem gates, decided by the shell at composition time (ADR-0001: the shell
  * chooses, core receives). Every flag defaults to on — a shell opts *out*.
@@ -108,9 +111,9 @@ export interface Core {
    */
   readonly discovery: DiscoveryService;
   /**
-   * Library/state (§3, §10 step 8, ADR-0014): continue-watching persistence,
-   * fed by player `timeupdate`. Watchlist + installed-sources surfaces grow
-   * here later.
+   * Library/state (§3, §10 step 8): continue-watching (ADR-0014) and watch
+   * history (ADR-0024), fed by player `timeupdate`. The watchlist grows here
+   * later.
    */
   readonly library: Library;
   /**
@@ -158,11 +161,8 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     internalAddons: iptvAddon ? [iptvAddon] : [],
   });
   const providers = deps.providers ?? [];
-  const metadata = createMetadataResolver({
-    addons,
-    providers,
-    cache: createTtlCache({ storage: deps.storage }),
-  });
+  const cache = createTtlCache({ storage: deps.storage });
+  const metadata = createMetadataResolver({ addons, providers, cache });
   const streams = createStreamService({
     addons,
     metadata,
@@ -170,7 +170,22 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     canPlayCodec: deps.canPlayCodec,
   });
   const discovery = createDiscoveryService({ addons });
-  const library = createLibrary({ storage: deps.storage });
+  const library = createLibrary({
+    storage: deps.storage,
+    now: deps.now,
+    // The IMDb id where there is one. Remembered, so a watched title is still
+    // recognized while the metadata provider can't be reached.
+    async resolveTitleId(id, type) {
+      const key = `title-id/${type}/${id}`;
+      const known = await cache.get<string>(key);
+      if (known !== null) return known;
+      const resolved = await metadata.resolveStreamId(id, type);
+      if (resolved !== null && resolved !== id) {
+        await cache.set(key, resolved, TITLE_ID_TTL_MS);
+      }
+      return resolved;
+    },
+  });
   const iptv = createIptvService({
     storage: deps.storage,
     http: deps.http,

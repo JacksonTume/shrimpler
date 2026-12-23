@@ -34,6 +34,17 @@ function libraryWithClock() {
   return { library, storage };
 }
 
+const episode = (
+  id: string,
+  over: Partial<ProgressInput> = {},
+): ProgressInput => ({
+  id,
+  type: "series",
+  positionSec: 300,
+  durationSec: 3000,
+  ...over,
+});
+
 const movie = (over: Partial<ProgressInput> = {}): ProgressInput => ({
   id: "tt1",
   type: "movie",
@@ -149,5 +160,145 @@ describe("Library.remove", () => {
     });
     await library.remove("tt9:2:3"); // playable id → folds to show id
     expect(await library.getEntry("tt9")).toBeNull();
+  });
+});
+
+describe("Library continue-watching for ids that aren't show:S:E", () => {
+  it("files an episode under the title it was opened from", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(
+      episode("kitsu:12:5", { titleId: "kitsu:12" }),
+    );
+    expect(await library.getEntry("kitsu:12")).toMatchObject({
+      id: "kitsu:12",
+      playableId: "kitsu:12:5",
+    });
+    await library.remove("kitsu:12");
+    expect(await library.listContinueWatching()).toEqual([]);
+  });
+});
+
+describe("Library watch history", () => {
+  const show = { id: "tt9", type: "series", name: "A Show" };
+
+  it("records a finished movie", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(movie({ name: "A Film", positionSec: 5800 }));
+    expect(await library.getWatchedIds("tt1", "movie")).toEqual(["tt1"]);
+    expect(await library.listWatched()).toEqual([
+      { id: "tt1", type: "movie", name: "A Film", items: { tt1: 1 } },
+    ]);
+  });
+
+  it("does not record an unfinished one, nor one of unknown length", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(movie());
+    await library.recordProgress(movie({ durationSec: 0 }));
+    expect(await library.listWatched()).toEqual([]);
+  });
+
+  it("keeps a watched mark when the title is started again", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(movie({ positionSec: 5800 }));
+    await library.recordProgress(movie({ positionSec: 600 }));
+    expect(await library.getWatchedIds("tt1", "movie")).toEqual(["tt1"]);
+    expect(await library.getEntry("tt1")).not.toBeNull();
+  });
+
+  it("collects a show's episodes in one entry, most recent title first", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(episode("tt9:1:1", { positionSec: 2900 }));
+    await library.recordProgress(movie({ positionSec: 5800 }));
+    await library.recordProgress(episode("tt9:1:2", { positionSec: 2900 }));
+    const list = await library.listWatched();
+    expect(list.map((t) => t.id)).toEqual(["tt9", "tt1"]);
+    expect(list[0]!.items).toEqual({ "tt9:1:1": 1, "tt9:1:2": 3 });
+  });
+
+  it("marks a season without changing when its episodes were watched", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(episode("tt9:1:1", { positionSec: 2900 }));
+    await library.setWatched(show, ["tt9:1:1", "tt9:1:2"], true);
+    expect((await library.listWatched())[0]!.items).toEqual({
+      "tt9:1:1": 1,
+      "tt9:1:2": 2,
+    });
+  });
+
+  it("takes only the marked episode out of continue watching", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(episode("tt9:1:2"));
+    await library.setWatched(show, ["tt9:1:1"], true);
+    expect(await library.getEntry("tt9")).not.toBeNull();
+    await library.setWatched(show, ["tt9:1:2"], true);
+    expect(await library.getEntry("tt9")).toBeNull();
+  });
+
+  it("drops a title once nothing in it is watched", async () => {
+    const { library, storage } = libraryWithClock();
+    await library.setWatched(show, ["tt9:1:1", "tt9:1:2"], true);
+    await library.setWatched(show, ["tt9:1:1"], false);
+    expect(await library.getWatchedIds("tt9", "series")).toEqual(["tt9:1:2"]);
+    await library.setWatched(show, ["tt9:1:2"], false);
+    expect(await storage.keys()).toEqual([]);
+  });
+
+  it("loses nothing when several changes are made at once", async () => {
+    const { library } = libraryWithClock();
+    await Promise.all(
+      ["tt9:1:1", "tt9:1:2", "tt9:1:3"].map((id) =>
+        library.setWatched(show, [id], true),
+      ),
+    );
+    expect(await library.getWatchedIds("tt9", "series")).toHaveLength(3);
+  });
+
+  describe("with a title known by two ids", () => {
+    const viaTmdb = { id: "tmdb:7", type: "series", name: "A Show" };
+
+    function libraryWithIds() {
+      const lookup = { online: true };
+      const library = createLibrary({
+        storage: memoryStorage(),
+        now: () => 1,
+        resolveTitleId: (id) =>
+          !lookup.online
+            ? Promise.reject(new Error("offline"))
+            : Promise.resolve(id === "tmdb:7" ? "tt9" : id),
+      });
+      return { library, lookup };
+    }
+
+    it("shows the same marks whichever id it is opened with", async () => {
+      const { library } = libraryWithIds();
+      await library.setWatched(viaTmdb, ["tmdb:7:1:1"], true);
+      await library.setWatched(show, ["tt9:1:2"], true);
+      expect(await library.getWatchedIds("tt9", "series")).toEqual([
+        "tt9:1:1",
+        "tt9:1:2",
+      ]);
+      expect(await library.getWatchedIds("tmdb:7", "series")).toEqual([
+        "tmdb:7:1:1",
+        "tmdb:7:1:2",
+      ]);
+      expect(await library.listWatched()).toHaveLength(1);
+    });
+
+    it("joins up marks made while the ids could not be matched", async () => {
+      const { library, lookup } = libraryWithIds();
+      lookup.online = false;
+      await library.setWatched(viaTmdb, ["tmdb:7:1:1"], true);
+      expect(await library.getWatchedIds("tmdb:7", "series")).toEqual([
+        "tmdb:7:1:1",
+      ]);
+      lookup.online = true;
+      await library.setWatched(viaTmdb, ["tmdb:7:1:2"], true);
+      const list = await library.listWatched();
+      expect(list).toHaveLength(1);
+      expect(list[0]).toMatchObject({
+        id: "tt9",
+        items: { "tt9:1:1": 1, "tt9:1:2": 1 },
+      });
+    });
   });
 });

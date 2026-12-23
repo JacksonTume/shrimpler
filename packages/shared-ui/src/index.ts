@@ -60,6 +60,15 @@ export type {
 export { useContinueWatching } from "./viewmodels/index";
 export type { UseContinueWatchingResult } from "./viewmodels/index";
 
+export { airedEpisodes, useWatched } from "./viewmodels/index";
+export type { UseWatchedResult } from "./viewmodels/index";
+
+export { useWatchHistory } from "./viewmodels/index";
+export type {
+  UseWatchHistoryResult,
+  WatchHistoryEntry,
+} from "./viewmodels/index";
+
 export { useTmdbSettings, TMDB_API_KEY_STORAGE_KEY } from "./viewmodels/index";
 export type { UseTmdbSettingsResult } from "./viewmodels/index";
 

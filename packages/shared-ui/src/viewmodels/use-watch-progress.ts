@@ -16,8 +16,10 @@ const THROTTLE_SEC = 10;
 export interface WatchProgressTarget {
   /** The playable content id (movie id or episode id "show:S:E"). */
   id: ContentId;
+  /** The id its detail screen opens with (the show, for an episode). */
+  titleId?: ContentId;
   type: MediaType;
-  /** Display snapshot stored on the entry for the home row. */
+  /** Display snapshot of the title, for the home row and the history. */
   name?: string;
   poster?: string;
 }
@@ -35,14 +37,14 @@ export function useWatchProgress(
   target: WatchProgressTarget,
 ): UseWatchProgressResult {
   const library = useCore().library;
-  const { id, type, name, poster } = target;
+  const { id, titleId, type, name, poster } = target;
   const [resumePositionSec, setResumePositionSec] = useState(0);
   const lastWrittenRef = useRef(Number.NEGATIVE_INFINITY);
 
   // Seed the resume point from a saved entry that matches this exact item.
   useEffect(() => {
     let ignore = false;
-    void library.getEntry(id).then((entry) => {
+    void library.getEntry(titleId ?? id).then((entry) => {
       if (!ignore && entry !== null && entry.playableId === id) {
         setResumePositionSec(entry.positionSec);
       }
@@ -50,13 +52,14 @@ export function useWatchProgress(
     return () => {
       ignore = true;
     };
-  }, [library, id]);
+  }, [library, id, titleId]);
 
   const write = useCallback(
     (positionSec: number, durationSec: number): void => {
       lastWrittenRef.current = positionSec;
       void library.recordProgress({
         id,
+        titleId,
         type,
         positionSec,
         durationSec,
@@ -64,7 +67,7 @@ export function useWatchProgress(
         poster,
       });
     },
-    [library, id, type, name, poster],
+    [library, id, titleId, type, name, poster],
   );
 
   const record = useCallback(

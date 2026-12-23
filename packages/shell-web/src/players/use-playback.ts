@@ -31,7 +31,9 @@ export interface PlaybackTarget {
   source: PlayableSource;
   contentId: ContentId;
   type: MediaType;
-  title?: string;
+  /** The movie or show it belongs to, for continue-watching and history. */
+  titleId?: ContentId;
+  titleName?: string;
   poster?: string;
 }
 
@@ -83,7 +85,8 @@ export function usePlayback({
   source,
   contentId,
   type,
-  title,
+  titleId,
+  titleName,
   poster,
 }: PlaybackTarget): Playback {
   // Live streams have no fixed duration: no resume, and continue-watching must
@@ -113,8 +116,9 @@ export function usePlayback({
 
   const { resumePositionSec, record, flush } = useWatchProgress({
     id: contentId,
+    titleId,
     type,
-    name: title,
+    name: titleName,
     poster,
   });
   // The player effect must not re-run (and reload) when these change.

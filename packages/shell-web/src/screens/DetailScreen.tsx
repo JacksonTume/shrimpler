@@ -6,7 +6,13 @@
 // for series episodes. Copy routes through the labels module (§9.2 / ADR-0007).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { labels, useDetail } from "@shrimpler/shared-ui";
+import {
+  airedEpisodes,
+  labels,
+  useDetail,
+  useWatched,
+} from "@shrimpler/shared-ui";
+import type { UseWatchedResult } from "@shrimpler/shared-ui";
 import type {
   ContentId,
   EpisodeRef,
@@ -16,12 +22,15 @@ import type {
 } from "@shrimpler/core";
 import { setFocus, useBackHandler } from "../focus";
 import { StreamPickerOverlay } from "../components/StreamPickerOverlay";
-import { Button, Callout, ListRow, Screen } from "../ui";
+import { WatchedToggle } from "../components/WatchedToggle";
+import { Badge, Button, Callout, ListRow, Screen } from "../ui";
 import { leaveFullscreen } from "../fullscreen";
 import type { NavigationProps, Route } from "../navigation";
 
 const SCREEN_FOCUS_KEY = "DETAIL";
 const BACK_FOCUS_KEY = "DETAIL_BACK";
+
+const LIVE_TYPES: ReadonlySet<MediaType> = new Set(["tv", "channel"]);
 
 interface DetailScreenProps extends NavigationProps {
   id: ContentId;
@@ -47,9 +56,11 @@ function seasonsOf(episodes: readonly EpisodeRef[]): number[] {
 
 function EpisodesSection({
   episodes,
+  watched,
   onPlay,
 }: {
   episodes: readonly EpisodeRef[];
+  watched: UseWatchedResult;
   onPlay: (id: ContentId) => void;
 }) {
   const seasons = seasonsOf(episodes);
@@ -64,18 +75,37 @@ function EpisodesSection({
     activeSeason === null
       ? episodes
       : episodes.filter((e) => e.season === activeSeason);
+  // An episode that isn't out yet can't have been watched.
+  const aired = airedEpisodes(visible).map((e) => e.id);
+  const seasonWatched = aired.every((id) => watched.watchedIds.has(id));
 
   return (
     <section style={{ marginTop: "2rem" }}>
-      <h2
+      <div
         style={{
-          fontSize: "var(--fs-h2)",
-          fontWeight: 700,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: "0.5rem",
           marginBottom: "0.75rem",
         }}
       >
-        {labels.episodesTitle}
-      </h2>
+        <h2 style={{ fontSize: "var(--fs-h2)", fontWeight: 700 }}>
+          {labels.episodesTitle}
+        </h2>
+        {watched.isReady && aired.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onPress={() => void watched.setWatched(aired, !seasonWatched)}
+          >
+            {seasonWatched
+              ? labels.markSeasonUnwatched
+              : labels.markSeasonWatched}
+          </Button>
+        )}
+      </div>
       {seasons.length > 1 && (
         <div
           style={{
@@ -99,20 +129,35 @@ function EpisodesSection({
         </div>
       )}
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-        {visible.map((episode) => (
-          <ListRow
-            key={episode.id}
-            data-episode={episode.id}
-            title={
-              <strong>
-                {episode.episode}
-                {episode.name !== undefined ? `. ${episode.name}` : ""}
-              </strong>
-            }
-            subtitle={episode.overview}
-            onPress={() => onPlay(episode.id)}
-          />
-        ))}
+        {visible.map((episode) => {
+          const name = `${episode.episode}${
+            episode.name !== undefined ? `. ${episode.name}` : ""
+          }`;
+          const isWatched = watched.watchedIds.has(episode.id);
+          return (
+            // Side by side, not nested: the toggle is its own focus stop.
+            <div
+              key={episode.id}
+              style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+            >
+              <ListRow
+                data-episode={episode.id}
+                title={<strong>{name}</strong>}
+                subtitle={episode.overview}
+                onPress={() => onPlay(episode.id)}
+                style={{ flex: 1, minWidth: 0 }}
+              />
+              <WatchedToggle
+                name={name}
+                watched={isWatched}
+                disabled={!watched.isReady}
+                onToggle={() =>
+                  void watched.setWatched([episode.id], !isWatched)
+                }
+              />
+            </div>
+          );
+        })}
       </div>
     </section>
   );
@@ -129,6 +174,13 @@ export function DetailScreen({
     id,
     type,
   );
+
+  const watched = useWatched({
+    id,
+    type,
+    name: detail?.name,
+    poster: detail?.poster,
+  });
 
   const [picker, setPicker] = useState<{
     id: ContentId;
@@ -156,6 +208,8 @@ export function DetailScreen({
           current !== undefined && detail?.name !== undefined
             ? `${detail.name} · ${episodeTag(current)}`
             : detail?.name,
+        titleId: id,
+        titleName: detail?.name,
         poster: detail?.poster,
         back: { screen: "detail", id, type, back },
         next:
@@ -211,9 +265,11 @@ export function DetailScreen({
         </>
       ) : (
         <DetailBody
+          contentId={id}
           detail={detail}
           episodes={episodes}
           isDirectlyPlayable={isDirectlyPlayable}
+          watched={watched}
           onPlayMain={() => openPicker(id, type)}
           onPlayEpisode={(episodeId) => openPicker(episodeId, "series")}
         />
@@ -232,18 +288,24 @@ export function DetailScreen({
 }
 
 function DetailBody({
+  contentId,
   detail,
   episodes,
   isDirectlyPlayable,
+  watched,
   onPlayMain,
   onPlayEpisode,
 }: {
+  /** The id this was opened with; an addon's meta may carry another one. */
+  contentId: ContentId;
   detail: MetaDetail;
   episodes: readonly EpisodeRef[];
   isDirectlyPlayable: boolean;
+  watched: UseWatchedResult;
   onPlayMain: () => void;
   onPlayEpisode: (id: ContentId) => void;
 }) {
+  const isWatched = watched.watchedIds.has(contentId);
   const metaLine = [
     detail.released ?? detail.releaseInfo,
     detail.runtime,
@@ -308,10 +370,29 @@ function DetailBody({
             <p style={{ color: "var(--sand-dim)" }}>{metaLine.join("  ·  ")}</p>
           )}
           {isDirectlyPlayable && (
-            <div>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "0.6rem",
+              }}
+            >
               <Button onPress={onPlayMain}>
                 <span aria-hidden>▶</span> {labels.play}
               </Button>
+              {/* A live channel is never finished. */}
+              {watched.isReady && !LIVE_TYPES.has(detail.type) && (
+                <Button
+                  variant="ghost"
+                  onPress={() =>
+                    void watched.setWatched([contentId], !isWatched)
+                  }
+                >
+                  {isWatched ? labels.markUnwatched : labels.markWatched}
+                </Button>
+              )}
+              {isWatched && <Badge tone="cached">✓ {labels.watched}</Badge>}
             </div>
           )}
           {detail.genres !== undefined && detail.genres.length > 0 && (
@@ -333,7 +414,11 @@ function DetailBody({
       </div>
 
       {episodes.length > 0 && (
-        <EpisodesSection episodes={episodes} onPlay={onPlayEpisode} />
+        <EpisodesSection
+          episodes={episodes}
+          watched={watched}
+          onPlay={onPlayEpisode}
+        />
       )}
     </>
   );
