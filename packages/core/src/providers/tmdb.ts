@@ -4,6 +4,7 @@
 // Uses TMDB API v3 (api_key query param — what users copy from their TMDB
 // account); the shell supplies the user's key at the composition root.
 
+import { withTimeout } from "../addon/timeout";
 import type { HttpAdapter } from "../adapters/http";
 import type { ContentId, MediaType } from "../types/ids";
 import type { MetaPreview, MetaDetail, EpisodeRef } from "../types/meta";
@@ -118,13 +119,16 @@ export class TmdbProvider implements MetadataProvider {
   ): Promise<T | null> {
     const query = toQuery({ api_key: this.options.apiKey, ...params });
     const url = `${API_BASE}${path}?${query}`;
-    const response = await this.options.http.get(url, {
-      timeoutMs: this.timeoutMs,
-    });
-    if (!response.ok) {
-      return null;
-    }
-    return response.json<T>();
+    const read = async (): Promise<T | null> => {
+      const response = await this.options.http.get(url, {
+        timeoutMs: this.timeoutMs,
+      });
+      if (!response.ok) {
+        return null;
+      }
+      return response.json<T>(); // can stall as well
+    };
+    return withTimeout(read(), this.timeoutMs, `GET ${path}`);
   }
 
   private image(size: string, path?: string | null): string | undefined {

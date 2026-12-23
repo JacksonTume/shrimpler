@@ -182,7 +182,6 @@ export const labels = {
   seeAll: "See all",
   browseLoading: "Loading…",
   browseEmpty: "Nothing here.",
-  browseAllWatched: "You have watched everything here.",
   browseAllWatchedSoFar: "You have watched everything loaded so far.",
   rowAllWatched: "Everything in this row was watched.",
   watchedTitleHidden: "watched title hidden",
@@ -317,6 +316,29 @@ export const labels = {
     "A show counts as watched once you have seen every episode that is out. Search, your library and your history always show everything.",
   hideWatchedOff: "Show",
   hideWatchedOn: "Hide",
+  // Backup (ADR-0028).
+  backupTitle: "Backup",
+  backupHint:
+    "Keep your add-ons, library, watch history and settings in a file, to move to another device or browser or to get them back later.",
+  backupPrivate:
+    "The file also holds your API keys and add-on links, which may contain account details. Keep it private.",
+  backupSave: "Save a backup",
+  backupSaved: "Backup created. Check your downloads.",
+  backupRestore: "Restore from a file",
+  backupRestoreTitle: "Restore this backup?",
+  backupMadeOn: "Made on",
+  backupRestoreWarning:
+    "It replaces the add-ons, library, watch history and settings that are here now.",
+  backupRestoreConfirm: "Replace and restore",
+  backupRestored: "Backup restored.",
+  backupNotMade: "The backup could not be made.",
+  backupUnfinished:
+    "Something went wrong while restoring. Reload the app and check what is there.",
+  backupInvalid: "This file isn't a backup, or it is damaged.",
+  backupTooNew:
+    "This backup was made by a newer version of the app. Update the app first.",
+  backupNotStored:
+    "There was no room to restore this backup. Nothing was changed.",
   tmdbKeyLabel: "TMDB API key",
   tmdbKeyHint:
     "Optional. Enables richer metadata (posters, descriptions, episodes). Get a free key at themoviedb.org.",

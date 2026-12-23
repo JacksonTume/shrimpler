@@ -4,19 +4,21 @@
 // StorageAdapter, and applied by rebuilding the core (reloadCore, from the
 // composition root). TMDB is a metadata provider (presentation data only, §5.1)
 // and debrid services are stream resolvers — naming them is neutrality-safe.
-// Also whether watched titles are hidden (ADR-0027). Copy routes through labels.
+// Also whether watched titles are hidden (ADR-0027) and backups (ADR-0028). Copy routes through labels.
 
 import { useEffect } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   DEBRID_CHOICES,
   labels,
+  useBackup,
   useDebridSettings,
   useHideWatched,
   useTmdbSettings,
 } from "@shrimpler/shared-ui";
 import type { DebridChoice } from "@shrimpler/shared-ui";
 import { setFocus, useBackHandler } from "../focus";
+import { BackupCard } from "../components/BackupCard";
 import { Button, Callout, Card, Screen, TextField } from "../ui";
 import type { NavigationProps } from "../navigation";
 
@@ -226,25 +228,13 @@ function StatusDot({ on }: { on: boolean }): ReactNode {
   );
 }
 
-export function SettingsScreen({
-  onNavigate,
-  reloadCore,
-}: SettingsScreenProps) {
+/** Everything that is filled in from what is stored. */
+function StoredSettings({ reloadCore }: { reloadCore: () => Promise<void> }) {
   const tmdb = useTmdbSettings(reloadCore);
   const debrid = useDebridSettings(reloadCore);
 
-  useBackHandler(() => onNavigate({ screen: "home" }));
-
-  useEffect(() => {
-    void setFocus(INPUT_FOCUS_KEY);
-  }, []);
-
   return (
-    <Screen
-      focusKey={SCREEN_FOCUS_KEY}
-      title={labels.settings}
-      onBack={() => onNavigate({ screen: "home" })}
-    >
+    <>
       <SettingKey
         label={labels.tmdbKeyLabel}
         hint={labels.tmdbKeyHint}
@@ -283,6 +273,30 @@ export function SettingsScreen({
         />
       </SettingKey>
       <WatchedTitlesCard />
+    </>
+  );
+}
+
+export function SettingsScreen({
+  onNavigate,
+  reloadCore,
+}: SettingsScreenProps) {
+  const backup = useBackup(reloadCore);
+
+  useBackHandler(() => onNavigate({ screen: "home" }));
+
+  useEffect(() => {
+    void setFocus(INPUT_FOCUS_KEY);
+  }, []);
+
+  return (
+    <Screen
+      focusKey={SCREEN_FOCUS_KEY}
+      title={labels.settings}
+      onBack={() => onNavigate({ screen: "home" })}
+    >
+      <StoredSettings key={backup.restoreCount} reloadCore={reloadCore} />
+      <BackupCard backup={backup} />
     </Screen>
   );
 }

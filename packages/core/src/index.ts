@@ -71,6 +71,14 @@ export type { CanPlayCodec, MediaCodec, PlaybackIssue } from "./ranking/index";
 export { createStreamService } from "./streams/index";
 export type { StreamService, StreamServiceDeps } from "./streams/index";
 export {
+  BackupError,
+  createBackup,
+  parseBackup,
+  restoreBackup,
+  summarizeBackup,
+} from "./backup/index";
+export type { Backup, BackupErrorReason, BackupSummary } from "./backup/index";
+export {
   createLibrary,
   isOut,
   isUpNext,

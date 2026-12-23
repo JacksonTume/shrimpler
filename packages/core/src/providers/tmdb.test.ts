@@ -38,6 +38,21 @@ const FIND = (id: string) =>
   `https://api.themoviedb.org/3/find/${id}?api_key=${KEY}&external_source=imdb_id`;
 
 describe("TmdbProvider.getDetail", () => {
+  it("gives up on an answer that never finishes", async () => {
+    const http = mockHttp({});
+    http.get = () =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        text: () => new Promise(() => {}),
+        json: () => new Promise(() => {}),
+      });
+    const provider = new TmdbProvider({ http, apiKey: KEY, timeoutMs: 20 });
+    await expect(provider.getDetail("tt1", "movie")).rejects.toThrow(
+      "timed out",
+    );
+  });
+
   it("resolves an IMDb id via /find, then maps movie details to MetaDetail", async () => {
     const http = mockHttp({
       [FIND("tt0111161")]: { movie_results: [{ id: 278 }] },
