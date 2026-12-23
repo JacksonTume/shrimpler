@@ -19,6 +19,7 @@ import type {
   PlayableSource,
   PlaybackIssue,
 } from "@shrimpler/core";
+import { findSameSource } from "@shrimpler/core";
 import { setFocus } from "../focus";
 import { Badge, Button, Callout, Dialog, ListRow } from "../ui";
 import { ExternalPlayerPanel } from "./ExternalPlayerPanel";
@@ -68,7 +69,15 @@ interface StreamPickerOverlayProps {
   onClose: () => void;
   /** The resolved source plus the content identity it was picked for (the
    *  playback screen needs the id/type for continue-watching progress). */
-  onPlay: (source: PlayableSource, id: ContentId, type: MediaType) => void;
+  onPlay: (
+    source: PlayableSource,
+    id: ContentId,
+    type: MediaType,
+    isSameSource: boolean,
+  ) => void;
+  /** Play the source that carries on with this one, and only ask when there is
+   *  none (ADR-0031). */
+  follow?: PlayableSource;
 }
 
 export function StreamPickerOverlay({
@@ -77,6 +86,7 @@ export function StreamPickerOverlay({
   title: contentTitle,
   onClose,
   onPlay,
+  follow,
 }: StreamPickerOverlayProps) {
   const {
     streams,
@@ -89,18 +99,46 @@ export function StreamPickerOverlay({
     playbackIssue,
   } = useStreamPicker(id, type);
 
-  const onSelect = useCallback(
-    async (source: PlayableSource): Promise<void> => {
-      if (isResolving) {
-        return;
-      }
+  // Closed while a source is being resolved: it must not start after all.
+  const isOpen = useRef(true);
+  useEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+
+  const play = useCallback(
+    async (source: PlayableSource, isSameSource: boolean): Promise<boolean> => {
       const resolved = await select(source);
-      if (resolved !== null) {
-        onPlay(resolved, id, type);
-      }
+      if (!isOpen.current) return true;
+      if (resolved !== null) onPlay(resolved, id, type, isSameSource);
+      return resolved !== null;
     },
-    [select, onPlay, id, type, isResolving],
+    [select, onPlay, id, type],
   );
+  const onSelect = (source: PlayableSource): void => {
+    if (!isResolving) void play(source, false);
+  };
+
+  // Carrying on from the last episode: "looking" until its source plays, or
+  // until the list has to be shown after all.
+  const [carryOn, setCarryOn] = useState<
+    "looking" | "missing" | "failed" | null
+  >(follow === undefined ? null : "looking");
+  const hasLooked = useRef(false);
+  useEffect(() => {
+    if (follow === undefined || isLoading || hasLooked.current) return;
+    hasLooked.current = true;
+    const match = findSameSource(streams, follow);
+    if (match === null) {
+      setCarryOn("missing");
+      return;
+    }
+    void play(match, true).then((isPlaying) => {
+      if (!isPlaying) setCarryOn("failed");
+    });
+  }, [follow, isLoading, streams, play]);
 
   const [showHidden, setShowHidden] = useState(false);
 
@@ -152,7 +190,7 @@ export function StreamPickerOverlay({
           trailing={
             source.cached === true ? <Badge tone="cached">⚡</Badge> : undefined
           }
-          onPress={() => void onSelect(source)}
+          onPress={() => onSelect(source)}
           style={{ flex: 1, minWidth: 0 }}
         />
         <Button
@@ -176,9 +214,19 @@ export function StreamPickerOverlay({
       dialogFocusKey={OVERLAY_FOCUS_KEY}
       closeFocusKey={CLOSE_FOCUS_KEY}
     >
-      {isLoading ? (
+      {(carryOn === "missing" || carryOn === "failed") &&
+        streams.length > 0 && (
+          <Callout tone="muted" role="status">
+            {carryOn === "missing"
+              ? labels.sameSourceMissing
+              : labels.sameSourceFailed}
+          </Callout>
+        )}
+      {isLoading || carryOn === "looking" ? (
         <Callout tone="status" role="status">
-          {labels.streamsLoading}
+          {carryOn === "looking"
+            ? labels.sameSourceLoading
+            : labels.streamsLoading}
         </Callout>
       ) : error !== null ? (
         <Callout tone="error" role="alert">
@@ -223,12 +271,12 @@ export function StreamPickerOverlay({
         </div>
       )}
 
-      {isResolving && (
+      {isResolving && carryOn !== "looking" && (
         <Callout tone="status" role="status">
           {labels.streamsLoading}
         </Callout>
       )}
-      {resolveError !== null && (
+      {resolveError !== null && carryOn !== "looking" && (
         <Callout tone="error" role="alert">
           {resolveError}
         </Callout>

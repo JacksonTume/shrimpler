@@ -4,6 +4,7 @@
 // wins). Stream ranking policy lives here so it stays tunable without
 // touching the engine.
 export { rankStreams, parseResolution } from "./stream-rank";
+export { canCarryOn, findSameSource } from "./same-source";
 export { findPlaybackIssue, onlyFilenameNamesFormat } from "./playback-support";
 export type {
   CanPlayCodec,

@@ -43,13 +43,15 @@ export type Route =
   // `back` is where the detail screen's Back goes (default Home), e.g. the
   // search results it was opened from. `autoPlay` opens the source picker for
   // that id (the movie, or an episode) once — used by continue-watching resume
-  // and "Next episode". Neither is kept in the URL.
+  // and "Next episode". `follow` is the source to carry on with, so that the
+  // picker needn't be shown (ADR-0031). None of these are kept in the URL.
   | {
       screen: "detail";
       id: ContentId;
       type: MediaType;
       back?: Route;
       autoPlay?: ContentId;
+      follow?: PlayableSource;
     }
   // One addon's catalog (ADR-0019), addressed by the addon's manifest URL so
   // same-named catalogs from different addons stay apart. `genre` filters.
@@ -74,6 +76,8 @@ export type Route =
       titleName?: string;
       poster?: string;
       back: Route;
+      /** The app picked the source: the one the last episode played from. */
+      isSameSource?: boolean;
       /** Where "Next episode" goes (a detail route with autoPlay), if any. */
       next?: Route;
     };

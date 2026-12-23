@@ -75,7 +75,10 @@ export function hiddenWordMatcher(
     "u",
   );
   return ({ title, quality, behaviorHints }) =>
-    [title, quality, behaviorHints?.filename].some(
-      (text) => text !== undefined && pattern.test(spaced(text)),
-    );
+    [
+      title,
+      quality,
+      // Without its extension: "ts" is also a word for a cinema recording.
+      behaviorHints?.filename?.replace(/\.[a-z0-9]{2,4}$/i, ""),
+    ].some((text) => text !== undefined && pattern.test(spaced(text)));
 }

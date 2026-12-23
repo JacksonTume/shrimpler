@@ -127,5 +127,7 @@ export type { UseHideWatchedResult } from "./viewmodels/index";
 export { useSourcePreferences } from "./viewmodels/index";
 export type { UseSourcePreferencesResult } from "./viewmodels/index";
 
+export { useAutoNext } from "./viewmodels/index";
+export type { UseAutoNextResult } from "./viewmodels/index";
 export { useBackup } from "./viewmodels/index";
 export type { UseBackupResult } from "./viewmodels/index";

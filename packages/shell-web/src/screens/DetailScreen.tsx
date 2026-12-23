@@ -14,7 +14,7 @@ import {
   useWatched,
 } from "@shrimpler/shared-ui";
 import type { UseSavedResult, UseWatchedResult } from "@shrimpler/shared-ui";
-import { nextEpisode } from "@shrimpler/core";
+import { canCarryOn, nextEpisode } from "@shrimpler/core";
 import type {
   ContentId,
   EpisodeRef,
@@ -41,6 +41,8 @@ interface DetailScreenProps extends NavigationProps {
   back?: Route;
   /** Open the source picker for this id once the detail has loaded. */
   autoPlay?: ContentId;
+  /** Carry on with this source instead of asking for one (ADR-0031). */
+  follow?: PlayableSource;
 }
 
 /** Episode tag for the player title: "S1E2". */
@@ -182,6 +184,7 @@ export function DetailScreen({
   type,
   back,
   autoPlay,
+  follow,
 }: DetailScreenProps) {
   const { detail, episodes, isLoading, error, hasProvider } = useDetail(
     id,
@@ -206,10 +209,11 @@ export function DetailScreen({
   const [picker, setPicker] = useState<{
     id: ContentId;
     type: MediaType;
+    follow?: PlayableSource;
   } | null>(null);
   const openPicker = useCallback(
-    (pickId: ContentId, pickType: MediaType) =>
-      setPicker({ id: pickId, type: pickType }),
+    (pickId: ContentId, pickType: MediaType, carryOn?: PlayableSource) =>
+      setPicker({ id: pickId, type: pickType, follow: carryOn }),
     [],
   );
   const closePicker = useCallback(() => setPicker(null), []);
@@ -224,9 +228,18 @@ export function DetailScreen({
     [episodes, detail?.name],
   );
   const handlePlay = useCallback(
-    (source: PlayableSource, contentId: ContentId, contentType: MediaType) => {
+    (
+      source: PlayableSource,
+      contentId: ContentId,
+      contentType: MediaType,
+      isSameSource: boolean,
+    ) => {
       // Offer the following episode, watched or not, at the end of playback.
       const following = nextEpisode(episodes, contentId, []);
+      const carriesOn =
+        following !== null &&
+        canCarryOn(source) &&
+        airedEpisodes([following]).length > 0;
       onNavigate({
         screen: "player",
         source,
@@ -237,9 +250,17 @@ export function DetailScreen({
         titleName: detail?.name,
         poster: detail?.poster,
         back: { screen: "detail", id, type, back },
+        isSameSource,
         next:
           following !== null
-            ? { screen: "detail", id, type, back, autoPlay: following.id }
+            ? {
+                screen: "detail",
+                id,
+                type,
+                back,
+                autoPlay: following.id,
+                follow: carriesOn ? source : undefined,
+              }
             : undefined,
       });
     },
@@ -262,8 +283,8 @@ export function DetailScreen({
     if (autoPlay === undefined || autoPlayedRef.current || isLoading) return;
     if (detail === null) return;
     autoPlayedRef.current = true;
-    openPicker(autoPlay, type);
-  }, [autoPlay, isLoading, detail, type, openPicker]);
+    openPicker(autoPlay, type, follow);
+  }, [autoPlay, follow, isLoading, detail, type, openPicker]);
 
   const isDirectlyPlayable = type !== "series";
 
@@ -317,6 +338,7 @@ export function DetailScreen({
           id={picker.id}
           type={picker.type}
           title={playingTitle(picker.id)}
+          follow={picker.follow}
           onClose={closePicker}
           onPlay={handlePlay}
         />
