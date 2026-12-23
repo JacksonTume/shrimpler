@@ -76,7 +76,8 @@ export function AddonCatalogScreen({
     });
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore]);
+    // Again after each page, which may not have filled the screen.
+  }, [hasMore, items.length]);
 
   const pickGenre = (next: string | undefined) =>
     onNavigate({ ...here, genre: next }, { replace: true });
@@ -152,9 +153,7 @@ export function AddonCatalogScreen({
         <Callout tone="muted">
           {hiddenCount === 0
             ? labels.browseEmpty
-            : hasMore
-              ? labels.browseAllWatchedSoFar
-              : labels.browseAllWatched}
+            : labels.browseAllWatchedSoFar}
         </Callout>
       )}
 

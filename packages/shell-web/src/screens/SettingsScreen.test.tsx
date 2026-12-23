@@ -13,7 +13,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreProvider, labels } from "@shrimpler/shared-ui";
 import { TMDB_API_KEY_STORAGE_KEY } from "@shrimpler/shared-ui";
-import { DEBRID_SETTINGS_STORAGE_KEY } from "@shrimpler/core";
+import { createBackup, DEBRID_SETTINGS_STORAGE_KEY } from "@shrimpler/core";
 import type { Core, MetadataProvider, StorageAdapter } from "@shrimpler/core";
 import {
   destroyFocusEngine,
@@ -90,6 +90,34 @@ describe("SettingsScreen", () => {
           .getAttribute("aria-pressed"),
       ).toBe("true"),
     );
+  });
+
+  it("restores a backup after asking, and shows its settings", async () => {
+    const text = await createBackup(
+      memoryStorage({ [TMDB_API_KEY_STORAGE_KEY]: "from-backup" }),
+    );
+    const storage = memoryStorage({ "settings:hideWatched": true });
+    const { container, reloadCore } = renderSettings({ storage });
+    const choose = (content: string) =>
+      fireEvent.change(container.querySelector('input[type="file"]')!, {
+        target: { files: [new File([content], "backup.json")] },
+      });
+
+    choose("something else");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      labels.backupInvalid,
+    );
+
+    choose(text);
+    await screen.findByRole("dialog");
+    expect(await storage.get("settings:hideWatched")).toBe(true); // not yet
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.backupRestoreConfirm }),
+    );
+    await screen.findByText(labels.backupRestored);
+    expect(reloadCore).toHaveBeenCalled();
+    expect(await storage.get("settings:hideWatched")).toBeNull();
+    await screen.findByDisplayValue("from-backup");
   });
 
   it("shows the provider status", () => {

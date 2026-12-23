@@ -88,7 +88,8 @@ services are not wanted. Each item lands as its own PR.
       (2026-12-23, [ADR-0025](adr/ADR-0025-library-saved-titles.md))
 - [x] Hide watched titles
       (2026-12-23, [ADR-0027](adr/ADR-0027-hide-watched-titles.md))
-- [ ] Backup and restore to a file, with no account
+- [x] Backup and restore to a file, with no account
+      (2026-12-23, [ADR-0028](adr/ADR-0028-backup-to-a-file.md))
 
 **W3. Press play and keep watching**
 

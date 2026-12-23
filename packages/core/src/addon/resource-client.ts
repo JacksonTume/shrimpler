@@ -67,15 +67,14 @@ async function getJson(
   url: string,
   timeoutMs: number,
 ): Promise<unknown> {
-  const response = await withTimeout(
-    http.get(url, { timeoutMs }),
-    timeoutMs,
-    `GET ${url}`,
-  );
-  if (!response.ok) {
-    throw new HttpStatusError(url, response.status);
-  }
-  return response.json<unknown>();
+  const read = async (): Promise<unknown> => {
+    const response = await http.get(url, { timeoutMs });
+    if (!response.ok) {
+      throw new HttpStatusError(url, response.status);
+    }
+    return response.json<unknown>(); // can stall as well
+  };
+  return withTimeout(read(), timeoutMs, `GET ${url}`);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
