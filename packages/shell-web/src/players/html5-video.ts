@@ -299,7 +299,8 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
               : track.language !== ""
                 ? track.language
                 : `Audio ${i + 1}`,
-          lang: track.language !== "" ? track.language : undefined,
+          // "und" is how files say that they don't know.
+          lang: /^(und)?$/.test(track.language) ? undefined : track.language,
         });
         if (track.enabled) activeAudioTrackId = id;
       }

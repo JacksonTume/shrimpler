@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Per-browser player preferences in localStorage: volume, the subtitle and audio
-// languages to turn on by themselves next time, and how subtitles look
-// (ADR-0022, ADR-0033).
+// languages to turn on by themselves next time, how subtitles look, and whether
+// the picture is cropped (ADR-0022, ADR-0033).
 
 const VOLUME_KEY = "shrimpler:player:volume";
 const SUBTITLES_KEY = "shrimpler:player:subtitles";
 const AUDIO_KEY = "shrimpler:player:audio";
 const LOOK_KEY = "shrimpler:player:subtitleLook";
+const CROP_KEY = "shrimpler:player:crop";
 
 function read(key: string): Record<string, unknown> {
   try {
@@ -39,6 +40,15 @@ export function readVolume(): { volume: number; muted: boolean } {
 
 export function writeVolume(volume: number, muted: boolean): void {
   write(VOLUME_KEY, { volume, muted });
+}
+
+/** Fill the screen by cropping the picture, rather than have bars. */
+export function readCrop(): boolean {
+  return read(CROP_KEY)["on"] === true;
+}
+
+export function writeCrop(on: boolean): void {
+  write(CROP_KEY, { on });
 }
 
 /** The languages picked last, latest first: a first and a second choice. */

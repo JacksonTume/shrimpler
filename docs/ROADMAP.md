@@ -108,7 +108,7 @@ services are not wanted. Each item lands as its own PR.
       (2026-12-23, [ADR-0033](adr/ADR-0033-subtitle-look-and-languages.md))
 - [x] Second-choice subtitle and audio languages; automatic forced subtitles
       (2026-12-23, ADR-0033)
-- [ ] Picture-in-picture, media keys and crop to fill
+- [x] Picture-in-picture, media keys and crop to fill (2026-12-23)
 - [ ] Automatic subtitle sync
 
 **W4. Make it yours**

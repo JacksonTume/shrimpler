@@ -208,6 +208,9 @@ a {
   height: 100%;
   object-fit: contain;
 }
+.reef-player[data-crop="true"] video {
+  object-fit: cover;
+}
 /* Lift subtitles clear of the bar while it is showing (Chromium, Safari). */
 .reef-player video::-webkit-media-text-track-container {
   transform: translateY(-1.5rem);
