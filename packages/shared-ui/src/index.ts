@@ -120,3 +120,6 @@ export type {
   UseControlsVisibilityResult,
   UseSeekerResult,
 } from "./player/index";
+
+export { useHideWatched } from "./viewmodels/index";
+export type { UseHideWatchedResult } from "./viewmodels/index";

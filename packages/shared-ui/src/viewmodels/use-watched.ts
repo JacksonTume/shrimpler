@@ -4,6 +4,7 @@
 // (ADR-0011).
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isOut } from "@shrimpler/core";
 import type { ContentId, EpisodeRef, WatchedTarget } from "@shrimpler/core";
 import { useCore } from "../context/core-context";
 
@@ -74,13 +75,10 @@ export function useWatched({
   return { watchedIds: isReady ? loaded.ids : NONE, isReady, setWatched };
 }
 
-/** The episodes that are out by `now`. One without a (readable) date counts,
- *  so marking a season never skips an episode that can be watched. */
+/** The episodes that are out by `now`. */
 export function airedEpisodes(
   episodes: readonly EpisodeRef[],
   now: number = Date.now(),
 ): EpisodeRef[] {
-  return episodes.filter(
-    ({ released }) => !(released !== undefined && Date.parse(released) > now),
-  );
+  return episodes.filter((episode) => isOut(episode, now));
 }

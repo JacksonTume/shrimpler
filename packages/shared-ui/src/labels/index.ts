@@ -182,6 +182,9 @@ export const labels = {
   seeAll: "See all",
   browseLoading: "Loading…",
   browseEmpty: "Nothing here.",
+  browseAllWatched: "You have watched everything here.",
+  watchedTitleHidden: "watched title hidden",
+  watchedTitlesHidden: "watched titles hidden",
   browseError: "Could not load this. Please try again.",
   browseNotFound: "This list is no longer available. Check your add-ons.",
 
@@ -307,6 +310,11 @@ export const labels = {
   // §5.1) — naming it is neutrality-safe; it is not a content source. The key
   // is user-supplied and stored locally, never committed (§14.3).
   settings: "Settings",
+  hideWatchedLabel: "Watched titles on Home and in catalogs",
+  hideWatchedHint:
+    "A show counts as watched once you have seen every episode that is out. Search, your library and your history always show everything.",
+  hideWatchedOff: "Show",
+  hideWatchedOn: "Hide",
   tmdbKeyLabel: "TMDB API key",
   tmdbKeyHint:
     "Optional. Enables richer metadata (posters, descriptions, episodes). Get a free key at themoviedb.org.",

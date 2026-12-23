@@ -21,6 +21,7 @@ function createFakeLibrary(overrides: Partial<Library> = {}): Library {
     getWatchedIds: vi.fn(() => Promise.resolve<string[]>([])),
     setWatched: vi.fn(() => Promise.resolve()),
     listWatched: vi.fn(() => Promise.resolve([])),
+    withoutWatched: (titles) => Promise.resolve([...titles]),
     isSaved: vi.fn(() => Promise.resolve(false)),
     setSaved: vi.fn(() => Promise.resolve()),
     listSaved: vi.fn(() => Promise.resolve([])),

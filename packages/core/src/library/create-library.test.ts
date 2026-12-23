@@ -3,7 +3,7 @@
 // record/evict/threshold rules, series episode→show folding, and the
 // most-recent-first listing. Plain Node, no network (§2.2).
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { StorageAdapter } from "../adapters/storage";
 import type { EpisodeRef } from "../types/meta";
 import { createLibrary, isUpNext } from "./create-library";
@@ -508,6 +508,37 @@ describe("Library moving on to the next episode", () => {
     expect(await listed()).toEqual(["tt9:2:1"]);
   });
 
+  it("skips what was marked while the episodes were looked up", async () => {
+    let answer = (_episodes: EpisodeRef[]): void => {};
+    const slow = new Promise<EpisodeRef[]>((resolve) => (answer = resolve));
+    const { library, finish, listed } = showLibrary(() => slow);
+    const finishing = finish("tt9:1:1");
+    await library.setWatched(show, ["tt9:1:2"], true);
+    answer([ep(1, 1), ep(1, 2), ep(2, 1)]);
+    await finishing;
+    expect(await listed()).toEqual(["tt9:2:1"]);
+  });
+
+  it("keeps the next episode when finishing is reported again", async () => {
+    let online = true;
+    const { finish, listed } = showLibrary(() =>
+      online
+        ? Promise.resolve([ep(1, 1), ep(1, 2)])
+        : Promise.reject(new Error("offline")),
+    );
+    await finish("tt9:1:1");
+    online = false;
+    await finish("tt9:1:1"); // the credits play on
+    expect(await listed()).toEqual(["tt9:1:2"]);
+  });
+
+  it("drops the next episode listed under the other id when finishing", async () => {
+    const { finish, listed } = showLibrary();
+    await finish("tt9:1:1");
+    await finish("tt9:2:1", "tmdb:7");
+    expect(await listed()).toEqual([]);
+  });
+
   it("just takes the show out when its episodes can't be found", async () => {
     const { finish, listed } = showLibrary(() =>
       Promise.reject(new Error("offline")),
@@ -530,5 +561,83 @@ describe("Library moving on to the next episode", () => {
     const [title] = await library.listSaved();
     expect(title).toMatchObject({ resumeId: "tt9", watchedCount: 1 });
     expect(title!.progress).toBeUndefined();
+  });
+});
+
+describe("Library.withoutWatched", () => {
+  const show = { id: "tt9", type: "series" };
+  const film = { id: "tt1", type: "movie" };
+  const ep = (season: number, number: number, released?: string) => ({
+    id: `tt9:${season}:${number}`,
+    season,
+    episode: number,
+    released,
+  });
+
+  function watchedLibrary(
+    listEpisodes: () => Promise<EpisodeRef[]> = () =>
+      Promise.resolve([ep(0, 1), ep(1, 1), ep(1, 2), ep(1, 3, "2026-02-01")]),
+  ) {
+    const resolveTitleId = vi.fn((id: string) =>
+      Promise.resolve(id === "tmdb:1" ? "tt1" : id),
+    );
+    const library = createLibrary({
+      storage: memoryStorage(),
+      now: () => Date.parse("2026-01-10"),
+      resolveTitleId,
+      knownTitleId: (id) => Promise.resolve(id === "tmdb:1" ? "tt1" : null),
+      listEpisodes,
+    });
+    return { library, resolveTitleId };
+  }
+
+  it("leaves out watched movies and keeps the order", async () => {
+    const { library } = watchedLibrary();
+    await library.setWatched(film, ["tt1"], true);
+    const titles = [
+      { id: "tt2", type: "movie" },
+      film,
+      { id: "tt1", type: "series" },
+    ];
+    expect(await library.withoutWatched(titles)).toEqual([
+      titles[0],
+      titles[2],
+    ]);
+  });
+
+  it("leaves out a show once all that is out was watched", async () => {
+    const { library } = watchedLibrary();
+    await library.setWatched(show, ["tt9:1:1"], true);
+    expect(await library.withoutWatched([show])).toEqual([show]);
+    await library.setWatched(show, ["tt9:1:2"], true);
+    expect(await library.withoutWatched([show])).toEqual([]);
+  });
+
+  it("keeps a show whose episodes can't be found", async () => {
+    for (const list of [
+      () => Promise.resolve([]),
+      () => Promise.reject(new Error("offline")),
+    ]) {
+      const { library } = watchedLibrary(list);
+      await library.setWatched(show, ["tt9:1:1"], true);
+      expect(await library.withoutWatched([show])).toEqual([show]);
+    }
+  });
+
+  it("knows a title by its other id, without looking any up", async () => {
+    const { library, resolveTitleId } = watchedLibrary();
+    await library.setWatched(film, ["tt1"], true);
+    resolveTitleId.mockClear();
+    const other = { id: "tmdb:2", type: "movie" };
+    expect(
+      await library.withoutWatched([{ id: "tmdb:1", type: "movie" }, other]),
+    ).toEqual([other]);
+    expect(resolveTitleId).not.toHaveBeenCalled();
+  });
+
+  it("shows a show when its episodes take too long", async () => {
+    const { library } = watchedLibrary(() => new Promise(() => {}));
+    await library.setWatched(show, ["tt9:1:1"], true);
+    expect(await library.withoutWatched([show])).toEqual([show]);
   });
 });

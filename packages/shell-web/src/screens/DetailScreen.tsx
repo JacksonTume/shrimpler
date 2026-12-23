@@ -14,6 +14,7 @@ import {
   useWatched,
 } from "@shrimpler/shared-ui";
 import type { UseSavedResult, UseWatchedResult } from "@shrimpler/shared-ui";
+import { nextEpisode } from "@shrimpler/core";
 import type {
   ContentId,
   EpisodeRef,
@@ -218,11 +219,10 @@ export function DetailScreen({
   const closePicker = useCallback(() => setPicker(null), []);
   const handlePlay = useCallback(
     (source: PlayableSource, contentId: ContentId, contentType: MediaType) => {
-      // For an episode: name it in the title, and offer the next one (in
-      // season/episode order) at the end of playback.
-      const index = episodes.findIndex((ep) => ep.id === contentId);
-      const current = index >= 0 ? episodes[index] : undefined;
-      const following = index >= 0 ? episodes[index + 1] : undefined;
+      // For an episode: name it in the title, and offer the one after it,
+      // watched or not, at the end of playback.
+      const current = episodes.find((ep) => ep.id === contentId);
+      const following = nextEpisode(episodes, contentId, []);
       onNavigate({
         screen: "player",
         source,
@@ -237,7 +237,7 @@ export function DetailScreen({
         poster: detail?.poster,
         back: { screen: "detail", id, type, back },
         next:
-          following !== undefined
+          following !== null
             ? { screen: "detail", id, type, back, autoPlay: following.id }
             : undefined,
       });

@@ -34,4 +34,10 @@ show exactly when its next episode was wanted.
 - Going back to an old episode of a show that was watched to the end lists
   nothing next, because nothing after it is unwatched.
 - An episode without a release date counts as out (as in ADR-0024).
+- Undoing a mark doesn't undo the move: the row stays on the later episode, or
+  without the show if there was none.
+- Finishing the last special takes the show out of the row, even with regular
+  episodes left.
+- The "Up next" label is on web only; the RN shell shows the entry without a
+  progress bar.
 - The source is still picked by hand; reusing the last one is a later step.

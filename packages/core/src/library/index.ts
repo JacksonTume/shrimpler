@@ -9,6 +9,7 @@ export type {
   ProgressEntry,
   ProgressInput,
 } from "./create-library";
+export { isOut, nextEpisode } from "./episodes";
 export type { SavedTitle, SaveTarget } from "./saved";
 export { lastWatchedAt } from "./watched";
 export type { WatchedTarget, WatchedTitle } from "./watched";

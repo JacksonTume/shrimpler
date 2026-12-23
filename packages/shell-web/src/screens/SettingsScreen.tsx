@@ -4,7 +4,7 @@
 // StorageAdapter, and applied by rebuilding the core (reloadCore, from the
 // composition root). TMDB is a metadata provider (presentation data only, §5.1)
 // and debrid services are stream resolvers — naming them is neutrality-safe.
-// Copy routes through labels.
+// Also whether watched titles are hidden (ADR-0027). Copy routes through labels.
 
 import { useEffect } from "react";
 import type { FormEvent, ReactNode } from "react";
@@ -12,11 +12,12 @@ import {
   DEBRID_CHOICES,
   labels,
   useDebridSettings,
+  useHideWatched,
   useTmdbSettings,
 } from "@shrimpler/shared-ui";
 import type { DebridChoice } from "@shrimpler/shared-ui";
 import { setFocus, useBackHandler } from "../focus";
-import { Button, Callout, Screen, TextField } from "../ui";
+import { Button, Callout, Card, Screen, TextField } from "../ui";
 import type { NavigationProps } from "../navigation";
 
 const SCREEN_FOCUS_KEY = "SETTINGS";
@@ -164,6 +165,50 @@ function DebridPicker({
   );
 }
 
+/** Whether watched titles are left out of home rows and catalogs. */
+function WatchedTitlesCard() {
+  const { hideWatched, setHideWatched } = useHideWatched();
+  return (
+    <Card>
+      <div
+        role="group"
+        aria-label={labels.hideWatchedLabel}
+        style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}
+      >
+        <div
+          style={{
+            flexBasis: "100%",
+            fontSize: "var(--fs-small)",
+            color: "var(--sand-dim)",
+          }}
+        >
+          {labels.hideWatchedLabel}
+        </div>
+        {[false, true].map((hide) => (
+          <Button
+            key={String(hide)}
+            size="sm"
+            variant={hide === hideWatched ? "primary" : "ghost"}
+            aria-pressed={hide === hideWatched}
+            onPress={() => setHideWatched(hide)}
+          >
+            {hide ? labels.hideWatchedOn : labels.hideWatchedOff}
+          </Button>
+        ))}
+      </div>
+      <p
+        style={{
+          marginTop: "0.75rem",
+          color: "var(--sand-faint)",
+          fontSize: "var(--fs-small)",
+        }}
+      >
+        {labels.hideWatchedHint}
+      </p>
+    </Card>
+  );
+}
+
 function StatusDot({ on }: { on: boolean }): ReactNode {
   return (
     <span
@@ -237,6 +282,7 @@ export function SettingsScreen({
           disabled={debrid.isSaving}
         />
       </SettingKey>
+      <WatchedTitlesCard />
     </Screen>
   );
 }
