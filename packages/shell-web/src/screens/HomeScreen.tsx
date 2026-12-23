@@ -127,6 +127,9 @@ function BoardRow({
   );
   return (
     <Rail title={title}>
+      {row.items.length === 0 && (
+        <p style={{ color: "var(--sand-dim)" }}>{labels.rowAllWatched}</p>
+      )}
       {row.items.slice(0, ROW_LIMIT).map((item) => (
         <PosterCard
           key={item.id}

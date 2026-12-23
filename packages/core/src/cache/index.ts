@@ -16,10 +16,11 @@ export interface TtlCache {
   /** The value, or null when missing or expired (expired entries are purged). */
   get<T>(key: string): Promise<T | null>;
   set<T>(key: string, value: T, ttlMs: number): Promise<void>;
-  /** get(); on a miss, compute → set → return. A rejected compute is not cached. */
+  /** get(); on a miss, compute → set → return. A rejected compute is not cached.
+   *  Calls for the same key at the same time share one compute. */
   getOrCompute<T>(
     key: string,
-    ttlMs: number,
+    ttlMs: number | ((value: T) => number),
     compute: () => Promise<T>,
   ): Promise<T>;
   delete(key: string): Promise<void>;
@@ -39,6 +40,8 @@ export function createTtlCache(deps: TtlCacheDeps): TtlCache {
   const now = deps.now ?? (() => Date.now());
   const storageKey = (key: string): string => `${namespace}/${key}`;
 
+  const pending = new Map<string, Promise<unknown>>();
+
   const cache: TtlCache = {
     async get<T>(key: string): Promise<T | null> {
       const envelope = await storage.get<CacheEnvelope<T>>(storageKey(key));
@@ -57,18 +60,26 @@ export function createTtlCache(deps: TtlCacheDeps): TtlCache {
       await storage.set(storageKey(key), envelope);
     },
 
-    async getOrCompute<T>(
+    getOrCompute<T>(
       key: string,
-      ttlMs: number,
+      ttlMs: number | ((value: T) => number),
       compute: () => Promise<T>,
     ): Promise<T> {
-      const cached = await cache.get<T>(key);
-      if (cached !== null) {
-        return cached;
-      }
-      const value = await compute();
-      await cache.set(key, value, ttlMs);
-      return value;
+      const underWay = pending.get(key) as Promise<T> | undefined;
+      if (underWay !== undefined) return underWay;
+      const run = async (): Promise<T> => {
+        const cached = await cache.get<T>(key);
+        if (cached !== null) {
+          return cached;
+        }
+        const value = await compute();
+        const ttl = typeof ttlMs === "function" ? ttlMs(value) : ttlMs;
+        await cache.set(key, value, ttl);
+        return value;
+      };
+      const result = run().finally(() => pending.delete(key));
+      pending.set(key, result);
+      return result;
     },
 
     async delete(key: string): Promise<void> {

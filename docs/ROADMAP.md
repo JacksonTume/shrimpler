@@ -86,7 +86,8 @@ services are not wanted. Each item lands as its own PR.
       (2026-12-23, [ADR-0026](adr/ADR-0026-continue-watching-next-episode.md))
 - [x] Library and watchlist, with sorting
       (2026-12-23, [ADR-0025](adr/ADR-0025-library-saved-titles.md))
-- [ ] Hide watched titles
+- [x] Hide watched titles
+      (2026-12-23, [ADR-0027](adr/ADR-0027-hide-watched-titles.md))
 - [ ] Backup and restore to a file, with no account
 
 **W3. Press play and keep watching**

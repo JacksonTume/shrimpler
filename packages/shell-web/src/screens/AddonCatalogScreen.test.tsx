@@ -34,7 +34,10 @@ function renderScreen(
   onNavigate = vi.fn(),
   genre?: string,
 ) {
-  const core = { discovery } as unknown as Core;
+  const core = {
+    discovery,
+    adapters: { storage: { get: () => Promise.resolve(null) } },
+  } as unknown as Core;
   render(
     <CoreProvider core={core}>
       <AddonCatalogScreen

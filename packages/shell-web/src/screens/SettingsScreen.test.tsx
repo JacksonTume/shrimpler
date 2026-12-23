@@ -77,6 +77,21 @@ describe("SettingsScreen", () => {
     vi.restoreAllMocks();
   });
 
+  it("remembers whether to hide watched titles", async () => {
+    const storage = memoryStorage();
+    const first = renderSettings({ storage });
+    fireEvent.click(screen.getByRole("button", { name: labels.hideWatchedOn }));
+    first.unmount();
+    renderSettings({ storage });
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("button", { name: labels.hideWatchedOn })
+          .getAttribute("aria-pressed"),
+      ).toBe("true"),
+    );
+  });
+
   it("shows the provider status", () => {
     renderSettings({
       storage: memoryStorage(),

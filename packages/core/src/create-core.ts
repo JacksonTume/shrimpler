@@ -3,6 +3,7 @@
 // the core at startup via its composition root. Core purity invariant (§2.2,
 // ADR-0001): this module must run in plain Node with no UI.
 
+import type { ContentId, MediaType } from "./types/ids";
 import { createDiscoveryService } from "./discovery/index";
 import type { DiscoveryService } from "./discovery/index";
 import type { PlayerAdapter } from "./adapters/player";
@@ -170,14 +171,17 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     canPlayCodec: deps.canPlayCodec,
   });
   const discovery = createDiscoveryService({ addons });
+  const titleIdKey = (id: ContentId, type: MediaType) =>
+    `title-id/${type}/${id}`;
   const library = createLibrary({
     storage: deps.storage,
     now: deps.now,
     listEpisodes: (showId) => metadata.resolveEpisodes(showId),
+    knownTitleId: (id, type) => cache.get<string>(titleIdKey(id, type)),
     // The IMDb id where there is one. Remembered, so a watched title is still
     // recognized while the metadata provider can't be reached.
     async resolveTitleId(id, type) {
-      const key = `title-id/${type}/${id}`;
+      const key = titleIdKey(id, type);
       const known = await cache.get<string>(key);
       if (known !== null) return known;
       const resolved = await metadata.resolveStreamId(id, type);

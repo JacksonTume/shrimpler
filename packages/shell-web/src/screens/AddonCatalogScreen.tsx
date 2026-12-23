@@ -35,8 +35,16 @@ export function AddonCatalogScreen({
   catalogId,
   genre,
 }: AddonCatalogScreenProps) {
-  const { catalog, items, isLoading, isLoadingMore, hasMore, error, loadMore } =
-    useAddonCatalog(manifestUrl, catalogType, catalogId, genre);
+  const {
+    catalog,
+    items,
+    hiddenCount,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    error,
+    loadMore,
+  } = useAddonCatalog(manifestUrl, catalogType, catalogId, genre);
 
   const here: Route = {
     screen: "browse",
@@ -87,6 +95,12 @@ export function AddonCatalogScreen({
       {catalog !== null && (
         <p style={{ margin: "-0.5rem 0 1rem", color: "var(--sand-dim)" }}>
           {catalog.addonName}
+          {hiddenCount > 0 &&
+            ` · ${hiddenCount} ${
+              hiddenCount === 1
+                ? labels.watchedTitleHidden
+                : labels.watchedTitlesHidden
+            }`}
         </p>
       )}
 
@@ -134,7 +148,15 @@ export function AddonCatalogScreen({
           }
         />
       )}
-      {showEmpty && <Callout tone="muted">{labels.browseEmpty}</Callout>}
+      {showEmpty && (
+        <Callout tone="muted">
+          {hiddenCount === 0
+            ? labels.browseEmpty
+            : hasMore
+              ? labels.browseAllWatchedSoFar
+              : labels.browseAllWatched}
+        </Callout>
+      )}
 
       {items.length > 0 && (
         <PosterGrid>

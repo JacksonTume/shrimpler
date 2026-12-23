@@ -2,19 +2,27 @@
 // §6.1, ADR-0019 — view-model for browsing one addon's catalog: paged by
 // `skip` (the number of items already shown, as the Stremio protocol expects)
 // and optionally filtered by one of the genres the addon advertises. A page
-// that adds nothing new ends paging. Effects key on primitives only, so a
-// caller can't trigger a refetch loop. Plain React state (ADR-0011); errors
-// surface as a label (ADR-0007).
+// that adds nothing new ends paging. Watched titles are left out if so set
+// (ADR-0027); they still count as shown when asking for the next page. Effects
+// key on primitives only, so a caller can't trigger a refetch loop. Plain React
+// state (ADR-0011); errors surface as a label (ADR-0007).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AddonCatalogRef, MediaType, MetaPreview } from "@shrimpler/core";
 import { labels } from "../labels/index";
 import { useCore } from "../context/core-context";
+import { visibleItems } from "./use-hide-watched";
+
+/** Pages to load at most for one that shows something, when what is on them was
+ *  watched. After that it takes another "Load more". */
+const MAX_PAGES = 5;
 
 export interface UseAddonCatalogResult {
   /** The catalog, once found among the enabled addons; null if it isn't. */
   catalog: AddonCatalogRef | null;
   items: readonly MetaPreview[];
+  /** How many loaded items are left out because they were watched. */
+  hiddenCount: number;
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMore: boolean;
@@ -28,17 +36,19 @@ export function useAddonCatalog(
   catalogId: string,
   genre?: string,
 ): UseAddonCatalogResult {
-  const discovery = useCore().discovery;
+  const core = useCore();
+  const discovery = core.discovery;
   const catalog = discovery.findCatalog(manifestUrl, type, catalogId) ?? null;
 
   const [items, setItems] = useState<readonly MetaPreview[]>([]);
+  const [hiddenCount, setHiddenCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // generation drops responses for an older query; seen mirrors items for
-  // de-duplication and the next skip, synchronously.
+  // generation drops responses for an older query; seen has every loaded item,
+  // for de-duplication and the next skip, synchronously.
   const genRef = useRef(0);
   const seenRef = useRef(new Set<string>());
   const busyRef = useRef(false);
@@ -54,15 +64,26 @@ export function useAddonCatalog(
       busyRef.current = true;
       if (append) setIsLoadingMore(true);
       try {
-        const page = await discovery.getPage(ref, {
-          skip: seenRef.current.size,
-          genre,
-        });
-        if (generation !== genRef.current) return;
-        const fresh = page.filter((item) => !seenRef.current.has(item.id));
-        for (const item of fresh) seenRef.current.add(item.id);
-        setItems((prev) => (append ? [...prev, ...fresh] : fresh));
-        setHasMore(fresh.length > 0);
+        for (let pages = 1; ; pages++) {
+          const page = await discovery.getPage(ref, {
+            skip: seenRef.current.size,
+            genre,
+          });
+          if (generation !== genRef.current) return;
+          const fresh = page.filter((item) => !seenRef.current.has(item.id));
+          const visible = await visibleItems(core, fresh);
+          if (generation !== genRef.current) return;
+          for (const item of fresh) seenRef.current.add(item.id);
+          setItems((prev) => [...prev, ...visible]);
+          setHiddenCount((n) => n + fresh.length - visible.length);
+          const isDone = visible.length > 0 || fresh.length === 0;
+          if (isDone || pages === MAX_PAGES) {
+            // Last, once the next page can be asked for.
+            busyRef.current = false;
+            setHasMore(fresh.length > 0);
+            break;
+          }
+        }
       } catch {
         if (generation === genRef.current) setError(labels.browseError);
       } finally {
@@ -73,7 +94,7 @@ export function useAddonCatalog(
         }
       }
     },
-    [discovery, manifestUrl, type, catalogId, genre],
+    [core, discovery, manifestUrl, type, catalogId, genre],
   );
 
   useEffect(() => {
@@ -81,6 +102,7 @@ export function useAddonCatalog(
     seenRef.current = new Set();
     busyRef.current = false;
     setItems([]);
+    setHiddenCount(0);
     setError(null);
     setIsLoading(true);
     setHasMore(false);
@@ -92,5 +114,14 @@ export function useAddonCatalog(
     void fetchPage(genRef.current, true);
   }, [fetchPage, hasMore]);
 
-  return { catalog, items, isLoading, isLoadingMore, hasMore, error, loadMore };
+  return {
+    catalog,
+    items,
+    hiddenCount,
+    isLoading,
+    isLoadingMore,
+    hasMore,
+    error,
+    loadMore,
+  };
 }

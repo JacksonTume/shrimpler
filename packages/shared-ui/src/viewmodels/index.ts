@@ -70,6 +70,8 @@ export type {
   LibraryView,
   UseLibraryResult,
 } from "./use-library";
+export { useHideWatched } from "./use-hide-watched";
+export type { UseHideWatchedResult } from "./use-hide-watched";
 export { airedEpisodes, useWatched } from "./use-watched";
 export type { UseWatchedResult } from "./use-watched";
 

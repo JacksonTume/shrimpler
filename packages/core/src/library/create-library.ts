@@ -10,7 +10,7 @@ import type { ContentId, MediaType } from "../types/ids";
 import { withTimeout } from "../addon/timeout";
 import { parseId } from "../metadata/parse-id";
 import type { EpisodeRef } from "../types/meta";
-import { nextEpisode } from "./next-episode";
+import { isShowWatched, nextEpisode } from "./episodes";
 import { createSavedStore } from "./saved";
 import type { SavedTitle, SaveTarget } from "./saved";
 import { createWatchedStore, lastWatchedAt } from "./watched";
@@ -96,6 +96,11 @@ export interface Library {
   ): Promise<void>;
   /** The watch history, one entry per title, most recent first. */
   listWatched(): Promise<WatchedTitle[]>;
+  /** The given titles without the ones watched to the end (ADR-0027). A show
+   *  whose episodes can't be listed soon enough stays in. */
+  withoutWatched<T extends { id: ContentId; type: MediaType }>(
+    titles: readonly T[],
+  ): Promise<T[]>;
   /** Whether a title is in the library, whichever of its ids is given. */
   isSaved(id: ContentId, type: MediaType): Promise<boolean>;
   /** Add a title to the library or take it out. Its watch state stays. */
@@ -110,6 +115,9 @@ export interface LibraryDeps {
   now?: () => number;
   /** Files one title's history under one id (see watched.ts). */
   resolveTitleId?: WatchedStoreDeps["resolveTitleId"];
+  /** The id a title is filed under if that is already known, without a lookup.
+   *  For lists too long to look every title up. */
+  knownTitleId?: WatchedStoreDeps["resolveTitleId"];
   /** A show's episodes, to move on to the next one. Without it, a show leaves
    *  continue-watching when an episode is finished. */
   listEpisodes?: (showId: ContentId) => Promise<readonly EpisodeRef[]>;
@@ -123,8 +131,8 @@ const MIN_POSITION_SEC = 15;
 /** Shorter than this is a clip shown in place of the title ("still
  *  downloading"), not the title. */
 const MIN_DURATION_SEC = 60;
-/** How long showing the library may wait to match a title's ids. */
-const ID_LOOKUP_WAIT_MS = 1000;
+/** How long showing a list may wait to look one of its titles up. */
+const LOOKUP_WAIT_MS = 1000;
 
 /** The detail id for a content id: a series episode ("show:S:E") folds to its
  *  show id; a movie id is unchanged. */
@@ -150,7 +158,7 @@ export function createLibrary(deps: LibraryDeps): Library {
   const filedId = (title: TitleRef) => watched.filedId(title, title.id);
   /** For reads. The lookup goes on, so a later read has the answer. */
   const filedIdSoon = (title: TitleRef) =>
-    withTimeout(filedId(title), ID_LOOKUP_WAIT_MS, "id lookup").catch(
+    withTimeout(filedId(title), LOOKUP_WAIT_MS, "id lookup").catch(
       () => title.id,
     );
   const saved = createSavedStore({ storage, now, filedId, filedIdSoon });
@@ -208,11 +216,9 @@ export function createLibrary(deps: LibraryDeps): Library {
     change: number,
   ): Promise<void> {
     if (title.type !== "series" || deps.listEpisodes === undefined) return;
-    const [episodes, watchedIds] = await Promise.all([
-      deps.listEpisodes(title.id).catch(() => []),
-      watched.ids(title),
-    ]);
-    const next = nextEpisode(episodes, finished, watchedIds);
+    const episodes = await deps.listEpisodes(title.id).catch(() => []);
+    // After the lookup, so that it has what was marked meanwhile.
+    const next = nextEpisode(episodes, finished, await watched.ids(title));
     if (next === null || lastChange.get(keyOf(title.id)) !== change) return;
     const releasedAt = Date.parse(next.released ?? "");
     await putEntry({
@@ -283,6 +289,40 @@ export function createLibrary(deps: LibraryDeps): Library {
         }),
     );
     return cleared.flat();
+  }
+
+  async function isWatched(title: TitleRef): Promise<boolean> {
+    if (title.type !== "series") return true; // it is in the history
+    const [episodes, watchedIds] = await Promise.all([
+      deps.listEpisodes?.(title.id) ?? [],
+      watched.ids(title),
+    ]);
+    return isShowWatched(episodes, watchedIds, now());
+  }
+
+  async function withoutWatched<T extends TitleRef>(
+    titles: readonly T[],
+  ): Promise<T[]> {
+    const history = new Set(
+      (await watched.list()).map(({ id, type }) => `${type}/${id}`),
+    );
+    if (history.size === 0) return [...titles];
+    const hidden = await Promise.all(
+      titles.map(async (title) => {
+        const { id, type } = title;
+        const known = (await deps.knownTitleId?.(id, type)) ?? id;
+        if (!history.has(`${type}/${known}`) && !history.has(`${type}/${id}`)) {
+          return false;
+        }
+        // The lookup goes on, so the next list has the answer.
+        return withTimeout(
+          isWatched(title),
+          LOOKUP_WAIT_MS,
+          "episode lookup",
+        ).catch(() => false);
+      }),
+    );
+    return titles.filter((_, i) => !hidden[i]);
   }
 
   async function listSaved(): Promise<LibraryTitle[]> {
@@ -436,6 +476,7 @@ export function createLibrary(deps: LibraryDeps): Library {
     },
 
     listWatched: () => watched.list(),
+    withoutWatched,
 
     isSaved: (id, type) => saved.has({ id, type }),
     setSaved: (title, isSaved) =>

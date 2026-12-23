@@ -73,6 +73,17 @@ describe("createTtlCache", () => {
     expect(await cache.get("k")).toBe("ok");
   });
 
+  it("shares one compute between calls at the same time", async () => {
+    const cache = createTtlCache({ storage: memoryStorage() });
+    const compute = vi.fn(() => Promise.resolve(1));
+    const both = [
+      cache.getOrCompute("k", 100, compute),
+      cache.getOrCompute("k", 100, compute),
+    ];
+    expect(await Promise.all(both)).toEqual([1, 1]);
+    expect(compute).toHaveBeenCalledTimes(1);
+  });
+
   it("delete removes a cached entry", async () => {
     const cache = createTtlCache({ storage: memoryStorage() });
     await cache.set("k", 1, 1000);
