@@ -8,6 +8,7 @@ import {
   SKIP_SETTLE_MS,
   formatTime,
   groupSubtitles,
+  languageName,
   skipStep,
   useControlsVisibility,
   useSeeker,
@@ -124,6 +125,19 @@ describe("groupSubtitles", () => {
       ["Commentary", ["4"]],
       ["English", ["1", "3"]],
     ]);
+  });
+});
+
+describe("languageName", () => {
+  it("names the codes only subtitle sites use, and groups them", () => {
+    expect(languageName("pob")).toBe("Brazilian Portuguese");
+    expect(languageName("zht")).toBe("Traditional Chinese");
+    expect(languageName("Commentary")).toBe("Commentary");
+    const groups = groupSubtitles([
+      { id: "1", label: "", lang: "pob" },
+      { id: "2", label: "", lang: "pt-br" },
+    ]);
+    expect(groups).toHaveLength(1);
   });
 });
 
