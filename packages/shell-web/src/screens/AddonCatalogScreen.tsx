@@ -150,7 +150,11 @@ export function AddonCatalogScreen({
       )}
       {showEmpty && (
         <Callout tone="muted">
-          {hiddenCount > 0 ? labels.browseAllWatched : labels.browseEmpty}
+          {hiddenCount === 0
+            ? labels.browseEmpty
+            : hasMore
+              ? labels.browseAllWatchedSoFar
+              : labels.browseAllWatched}
         </Callout>
       )}
 

@@ -3,9 +3,9 @@
 // `skip` (the number of items already shown, as the Stremio protocol expects)
 // and optionally filtered by one of the genres the addon advertises. A page
 // that adds nothing new ends paging. Watched titles are left out if so set
-// (ADR-0027); they still count as shown when asking for the next page. Effects key on primitives only, so a
-// caller can't trigger a refetch loop. Plain React state (ADR-0011); errors
-// surface as a label (ADR-0007).
+// (ADR-0027); they still count as shown when asking for the next page. Effects
+// key on primitives only, so a caller can't trigger a refetch loop. Plain React
+// state (ADR-0011); errors surface as a label (ADR-0007).
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AddonCatalogRef, MediaType, MetaPreview } from "@shrimpler/core";
@@ -76,9 +76,13 @@ export function useAddonCatalog(
           for (const item of fresh) seenRef.current.add(item.id);
           setItems((prev) => [...prev, ...visible]);
           setHiddenCount((n) => n + fresh.length - visible.length);
-          setHasMore(fresh.length > 0);
-          if (visible.length > 0 || fresh.length === 0) break;
-          if (pages === MAX_PAGES) break;
+          const isDone = visible.length > 0 || fresh.length === 0;
+          if (isDone || pages === MAX_PAGES) {
+            // Last, once the next page can be asked for.
+            busyRef.current = false;
+            setHasMore(fresh.length > 0);
+            break;
+          }
         }
       } catch {
         if (generation === genRef.current) setError(labels.browseError);

@@ -2,7 +2,7 @@
 // ADR-0027 — whether titles watched to the end are left out of the home rows and
 // catalogs. Off until someone turns it on; stored on the device.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Core, MetaPreview } from "@shrimpler/core";
 import { useCore } from "../context/core-context";
 
@@ -30,12 +30,16 @@ export interface UseHideWatchedResult {
 export function useHideWatched(): UseHideWatchedResult {
   const storage = useCore().adapters.storage;
   const [hideWatched, setState] = useState(false);
+  const hasChosen = useRef(false);
 
   useEffect(() => {
     let ignore = false;
-    void storage.get<boolean>(HIDE_WATCHED_STORAGE_KEY).then((stored) => {
-      if (!ignore) setState(stored === true);
-    });
+    storage
+      .get<boolean>(HIDE_WATCHED_STORAGE_KEY)
+      .then((stored) => {
+        if (!ignore && !hasChosen.current) setState(stored === true);
+      })
+      .catch(() => undefined); // unreadable counts as off, as in visibleItems
     return () => {
       ignore = true;
     };
@@ -43,6 +47,7 @@ export function useHideWatched(): UseHideWatchedResult {
 
   const setHideWatched = useCallback(
     (hide: boolean) => {
+      hasChosen.current = true;
       setState(hide);
       // Not stored (e.g. storage is full): show what is.
       storage.set(HIDE_WATCHED_STORAGE_KEY, hide).catch(() => setState(!hide));

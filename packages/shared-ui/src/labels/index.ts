@@ -183,6 +183,8 @@ export const labels = {
   browseLoading: "Loading…",
   browseEmpty: "Nothing here.",
   browseAllWatched: "You have watched everything here.",
+  browseAllWatchedSoFar: "You have watched everything loaded so far.",
+  rowAllWatched: "Everything in this row was watched.",
   watchedTitleHidden: "watched title hidden",
   watchedTitlesHidden: "watched titles hidden",
   browseError: "Could not load this. Please try again.",

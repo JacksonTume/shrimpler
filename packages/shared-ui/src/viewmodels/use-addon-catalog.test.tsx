@@ -84,6 +84,21 @@ describe("useAddonBoard", () => {
 });
 
 describe("useAddonCatalog", () => {
+  it("stops after a few pages of watched titles, and goes on when asked", async () => {
+    let page = 0;
+    const getPage = vi.fn(() => Promise.resolve([meta(`tt${++page}`)]));
+    const watched = ["tt1", "tt2", "tt3", "tt4", "tt5"];
+    const wrapper = wrap({ findCatalog: () => REF, getPage }, watched);
+    const { result } = renderHook(() => useAddonCatalog("a", "movie", "top"), {
+      wrapper,
+    });
+    await waitFor(() => expect(result.current.hasMore).toBe(true));
+    expect(getPage).toHaveBeenCalledTimes(5);
+    expect(result.current.items).toEqual([]);
+    act(() => result.current.loadMore());
+    await waitFor(() => expect(result.current.items).toEqual([meta("tt6")]));
+  });
+
   it("goes on past a page of watched titles", async () => {
     const pages = [[meta("tt1"), meta("tt2")], [meta("tt3")], []];
     const getPage = vi.fn(() => Promise.resolve(pages.shift() ?? []));

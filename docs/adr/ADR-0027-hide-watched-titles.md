@@ -34,4 +34,6 @@ which movies and episodes were finished, but not whether a whole show was.
   it was opened from there once.
 - A show can take up to 12 hours to come back after a new episode is out, if the
   add-on added the episode to its list only then.
+- An announced episode without a release date counts as out, so it keeps a show
+  visible that is otherwise finished.
 - The RN shell has no catalogs yet, so it has no such setting either.

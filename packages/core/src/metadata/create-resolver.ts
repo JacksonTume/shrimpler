@@ -28,6 +28,10 @@ export const DEFAULT_METADATA_TTLS: MetadataResolverTtls = {
   feedMs: 60 * 60 * 1000, // 1 hour
 };
 
+/** An empty episode list usually means that the add-on couldn't be reached. Keep
+ *  it only long enough not to ask again for every row it appears in. */
+const NO_EPISODES_TTL_MS = 60 * 1000;
+
 export interface MetadataResolverDeps {
   /** Only getMeta is consumed; a Pick keeps the resolver testable in isolation. */
   addons: Pick<AddonEngine, "getMeta">;
@@ -136,7 +140,9 @@ export function createMetadataResolver(
     },
 
     resolveEpisodes(id: ContentId): Promise<EpisodeRef[]> {
-      return cache.getOrCompute(`episodes/${id}`, ttls.episodesMs, async () => {
+      const ttlOf = (episodes: EpisodeRef[]): number =>
+        episodes.length > 0 ? ttls.episodesMs : NO_EPISODES_TTL_MS;
+      return cache.getOrCompute(`episodes/${id}`, ttlOf, async () => {
         // Addon meta videos win when present (series meta carries them, §4.2).
         const addonMeta = await addons.getMeta(id, "series");
         if (addonMeta?.videos !== undefined && addonMeta.videos.length > 0) {

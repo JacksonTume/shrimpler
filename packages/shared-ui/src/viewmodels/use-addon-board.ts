@@ -2,9 +2,9 @@
 // §6.1, ADR-0019 — view-model for the home board: one row per board catalog of
 // the user's enabled addons (core.discovery.loadBoard). Rows that fail or come
 // back empty are dropped by core, so a broken addon never blanks the home
-// screen. Watched titles are left out if so set (ADR-0027), which can leave a row
-// with no items. Reloads when the core is rebuilt (e.g. after adding an addon). Plain
-// React state (ADR-0011); errors surface as a label (ADR-0007).
+// screen. Watched titles are left out if so set (ADR-0027), which can leave a
+// row with no items. Reloads when the core is rebuilt (e.g. after adding an
+// addon). Plain React state (ADR-0011); errors surface as a label (ADR-0007).
 
 import { useEffect, useState } from "react";
 import type { AddonCatalogRow } from "@shrimpler/core";

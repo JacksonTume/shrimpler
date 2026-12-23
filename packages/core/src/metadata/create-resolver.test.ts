@@ -199,6 +199,24 @@ describe("resolveEpisodes", () => {
     expect(await resolver.resolveEpisodes("tt1")).toEqual(PROVIDER_EPS);
   });
 
+  it("asks again a minute after finding none, e.g. in an outage", async () => {
+    vi.useFakeTimers();
+    try {
+      const getMeta = vi
+        .fn()
+        .mockResolvedValueOnce(null) // how the engine reports a failure
+        .mockResolvedValue({ ...SPARSE, type: "series", videos: VIDEOS });
+      const { resolver } = resolverWith({ getMeta });
+      expect(await resolver.resolveEpisodes("tt1")).toEqual([]);
+      expect(await resolver.resolveEpisodes("tt1")).toEqual([]);
+      expect(getMeta).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(60_000);
+      expect(await resolver.resolveEpisodes("tt1")).toEqual(VIDEOS);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("resolves episodes for a provider-native series id via getEpisodesById", async () => {
     const nativeEps: EpisodeRef[] = [
       { id: "tmdb:7:1:1", season: 1, episode: 1, name: "Native Pilot" },
