@@ -2,7 +2,7 @@
 // Saved titles (ADR-0025) through the Library: adding, removing, watch state,
 // and titles known by two ids.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { StorageAdapter } from "../adapters/storage";
 import { createLibrary } from "./create-library";
 import type { LibraryDeps } from "./create-library";
@@ -140,6 +140,66 @@ describe("saved titles", () => {
         library.setSaved(showViaTmdb, true),
       ]);
       expect(await library.listSaved()).toHaveLength(1);
+    });
+
+    it.each([
+      [[true, false, true], 1],
+      [[true, false], 0],
+      [[false, true, false, true], 1],
+    ])("ends as asked after %j during one lookup", async (steps, count) => {
+      let answer = (_id: string): void => {};
+      const slow = new Promise<string>((resolve) => (answer = resolve));
+      const library = setup(() => slow);
+      const changes = steps.map((saved) =>
+        library.setSaved(showViaTmdb, saved),
+      );
+      answer("tt9");
+      await Promise.all(changes);
+      expect(await library.listSaved()).toHaveLength(count);
+      expect(await library.isSaved("tmdb:7", "series")).toBe(count === 1);
+    });
+
+    it("doesn't wait long for a lookup that isn't answered", async () => {
+      vi.useFakeTimers();
+      try {
+        const library = setup((id) =>
+          id.startsWith("tmdb:") ? new Promise(() => {}) : Promise.resolve(id),
+        );
+        await library.setSaved(film, true);
+        await library.recordProgress({
+          id: "tmdb:8",
+          type: "movie",
+          positionSec: 300,
+          durationSec: 3000,
+        });
+        const list = library.listSaved();
+        const isSaved = library.isSaved("tmdb:7", "series");
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(await list).toMatchObject([{ id: "tt1" }]);
+        expect(await isSaved).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("joins up a title saved while the ids couldn't be matched", async () => {
+      const lookup = { online: false };
+      const library = setup((id) =>
+        lookup.online ? toImdb(id) : Promise.reject(new Error("offline")),
+      );
+      await library.setSaved(showViaTmdb, true); // 1
+      await library.setSaved(show, true); // 2: the same show
+      await library.setWatched(show, ["tt9:1:1"], true);
+      expect(await library.listSaved()).toHaveLength(2);
+      lookup.online = true;
+      expect(await library.listSaved()).toMatchObject([
+        { id: "tt9", watchedCount: 1 },
+      ]);
+      // Filed under its IMDb id by now, so it is found by that too.
+      expect(await library.listSaved()).toMatchObject([
+        { id: "tt9", addedAt: 1 },
+      ]);
+      expect(await library.isSaved("tt9", "series")).toBe(true);
     });
 
     it("keeps the id at hand when the ids can't be matched", async () => {

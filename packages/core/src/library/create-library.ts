@@ -7,6 +7,7 @@
 
 import type { StorageAdapter } from "../adapters/storage";
 import type { ContentId, MediaType } from "../types/ids";
+import { withTimeout } from "../addon/timeout";
 import { parseId } from "../metadata/parse-id";
 import { createSavedStore } from "./saved";
 import type { SavedTitle, SaveTarget } from "./saved";
@@ -103,6 +104,8 @@ const MIN_POSITION_SEC = 15;
 /** Shorter than this is a clip shown in place of the title ("still
  *  downloading"), not the title. */
 const MIN_DURATION_SEC = 60;
+/** How long showing the library may wait to match a title's ids. */
+const ID_LOOKUP_WAIT_MS = 1000;
 
 /** The detail id for a content id: a series episode ("show:S:E") folds to its
  *  show id; a movie id is unchanged. */
@@ -124,11 +127,14 @@ export function createLibrary(deps: LibraryDeps): Library {
     now,
     resolveTitleId: deps.resolveTitleId,
   });
-  const saved = createSavedStore({
-    storage,
-    now,
-    filedId: (title) => watched.filedId(title, title.id),
-  });
+  type TitleRef = Pick<WatchedTarget, "id" | "type">;
+  const filedId = (title: TitleRef) => watched.filedId(title, title.id);
+  /** For reads. The lookup goes on, so a later read has the answer. */
+  const filedIdSoon = (title: TitleRef) =>
+    withTimeout(filedId(title), ID_LOOKUP_WAIT_MS, "id lookup").catch(
+      () => title.id,
+    );
+  const saved = createSavedStore({ storage, now, filedId, filedIdSoon });
 
   /** An entry by its own detail id, else by the show an episode id names. */
   async function find(id: ContentId): Promise<ProgressEntry | null> {
@@ -181,28 +187,35 @@ export function createLibrary(deps: LibraryDeps): Library {
       watched.list(),
       listContinueWatching(),
     ]);
-    const refOf = (id: ContentId, type: MediaType) => `${type}/${id}`;
-    const watchedByRef = new Map(
-      history.map((title) => [refOf(title.id, title.type), title]),
-    );
-    // Continue watching goes by the id a title was opened with, so an entry
-    // that matches nothing here may be a saved title under its other id.
-    const savedRefs = new Set(titles.map(({ id, type }) => refOf(id, type)));
+    const refOf = ({ id, type }: TitleRef) => `${type}/${id}`;
+    // Both at once, so that they wait for slow lookups together. Continue
+    // watching goes by the id a title was opened with, which may be the other one.
+    const [filedIds, entryIds] = await Promise.all([
+      Promise.all(titles.map(filedIdSoon)),
+      Promise.all(titles.length > 0 ? entries.map(filedIdSoon) : []),
+    ]);
+    // A title saved while its ids couldn't be matched is still stored under the
+    // id it was opened with. Show it as the title it is, and file it properly.
+    const byRef = new Map<string, SavedTitle>();
+    const refs = new Map<string, string>(); // as stored → as filed
+    titles.forEach((title, i) => {
+      const id = filedIds[i]!;
+      const ref = refOf({ id, type: title.type });
+      refs.set(refOf(title), ref);
+      if (!byRef.has(ref)) byRef.set(ref, { ...title, id });
+      if (id !== title.id) {
+        saved.refile(title, id).catch(() => undefined); // tried again next time
+      }
+    });
+    const watchedByRef = new Map(history.map((title) => [refOf(title), title]));
     const progressByRef = new Map<string, ProgressEntry>();
-    await Promise.all(
-      entries.map(async (entry) => {
-        let ref = refOf(entry.id, entry.type);
-        if (!savedRefs.has(ref) && savedRefs.size > 0) {
-          ref = refOf(await watched.filedId(entry, entry.id), entry.type);
-        }
-        const other = progressByRef.get(ref);
-        if (other === undefined || other.updatedAt < entry.updatedAt) {
-          progressByRef.set(ref, entry);
-        }
-      }),
-    );
-    return titles.map((title) => {
-      const ref = refOf(title.id, title.type);
+    // The list has the latest first, which is the one to keep.
+    entries.forEach((entry, i) => {
+      const id = entryIds[i] ?? entry.id;
+      const ref = refs.get(refOf(entry)) ?? refOf({ id, type: entry.type });
+      if (!progressByRef.has(ref)) progressByRef.set(ref, entry);
+    });
+    return [...byRef].map(([ref, title]) => {
       const seen = watchedByRef.get(ref);
       const entry = progressByRef.get(ref);
       const last = Math.max(

@@ -37,8 +37,10 @@ The parity plan asks for a library and a watchlist.
 - The snapshot isn't refreshed: a changed poster shows after removing and adding
   the title again.
 - A title saved while its ids couldn't be matched stays under the id it was
-  opened with until it is saved again, and can appear twice until then.
-- The list waits for the id lookup of continue-watching entries that match no
-  saved title. Matches are remembered, so this rarely uses the network.
+  opened with, and can appear twice, until the library is opened with the lookup
+  working again: that moves it.
+- Showing the library, or whether a title is saved, waits up to a second for ids
+  to be matched. Past that the list lacks progress made under a title's other id,
+  and a title saved under its other id looks unsaved; saving it again is harmless.
 - Live channels can't be saved.
 - The RN shell has no library screen yet; the shared code is ready for it.

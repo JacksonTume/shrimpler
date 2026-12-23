@@ -27,6 +27,8 @@ export interface SavedStoreDeps {
   now: () => number;
   /** The id a title is filed under; its own id when that can't be told. */
   filedId: (title: TitleRef) => Promise<ContentId>;
+  /** The same, for reads: gives the title's own id when it takes too long. */
+  filedIdSoon: (title: TitleRef) => Promise<ContentId>;
 }
 
 export interface SavedStore {
@@ -34,6 +36,8 @@ export interface SavedStore {
   /** Saving a title again keeps the date it was first added. */
   add(title: SaveTarget): Promise<void>;
   remove(title: TitleRef): Promise<void>;
+  /** Move a title stored under the id at hand to the id it is filed under. */
+  refile(title: TitleRef, filed: ContentId): Promise<void>;
   /** Every saved title, last added first. */
   list(): Promise<SavedTitle[]>;
 }
@@ -41,7 +45,7 @@ export interface SavedStore {
 const KEY_PREFIX = "library/saved/";
 
 export function createSavedStore(deps: SavedStoreDeps): SavedStore {
-  const { storage, now, filedId } = deps;
+  const { storage, now, filedId, filedIdSoon } = deps;
   const enqueue = createQueue();
   // The type is part of the key: "tmdb:1" is both a movie and a show.
   const keyOf = (id: ContentId, type: MediaType): string =>
@@ -49,14 +53,39 @@ export function createSavedStore(deps: SavedStoreDeps): SavedStore {
   const read = (id: ContentId, type: MediaType): Promise<SavedTitle | null> =>
     storage.get<SavedTitle>(keyOf(id, type));
 
+  // The number of the last change to each title. A change has two steps with an
+  // id lookup in between; only the last change asked for takes the second one,
+  // or an earlier removal could undo a later save.
+  const lastChange = new Map<string, number>();
+  let changes = 0;
+  function startChange(id: ContentId, type: MediaType): () => boolean {
+    const key = keyOf(id, type);
+    const change = ++changes;
+    lastChange.set(key, change);
+    return () => lastChange.get(key) === change;
+  }
+
+  async function move({ id, type }: TitleRef, filed: ContentId): Promise<void> {
+    const title = await read(id, type);
+    if (title === null) return; // removed or moved meanwhile
+    const before = await read(filed, type);
+    await storage.set(keyOf(filed, type), {
+      ...title,
+      id: filed,
+      addedAt: Math.min(title.addedAt, before?.addedAt ?? Infinity),
+    });
+    await storage.delete(keyOf(id, type));
+  }
+
   return {
     async has({ id, type }) {
       if ((await enqueue(() => read(id, type))) !== null) return true;
-      const filed = await filedId({ id, type });
+      const filed = await filedIdSoon({ id, type });
       return filed !== id && (await enqueue(() => read(filed, type))) !== null;
     },
 
     async add({ id, type, name, poster, year }) {
+      const isLast = startChange(id, type);
       await enqueue(async () => {
         const addedAt = (await read(id, type))?.addedAt ?? now();
         const title: SavedTitle = { id, type, name, poster, year, addedAt };
@@ -65,25 +94,21 @@ export function createSavedStore(deps: SavedStoreDeps): SavedStore {
       const filed = await filedId({ id, type });
       if (filed === id) return;
       await enqueue(async () => {
-        const title = await read(id, type);
-        if (title === null) return; // removed again meanwhile
-        const before = await read(filed, type);
-        await storage.set(keyOf(filed, type), {
-          ...title,
-          id: filed,
-          addedAt: Math.min(title.addedAt, before?.addedAt ?? Infinity),
-        });
-        await storage.delete(keyOf(id, type));
+        if (isLast()) await move({ id, type }, filed);
       });
     },
 
     async remove({ id, type }) {
+      const isLast = startChange(id, type);
       await enqueue(() => storage.delete(keyOf(id, type)));
       const filed = await filedId({ id, type });
-      if (filed !== id) {
-        await enqueue(() => storage.delete(keyOf(filed, type)));
-      }
+      if (filed === id) return;
+      await enqueue(async () => {
+        if (isLast()) await storage.delete(keyOf(filed, type));
+      });
     },
+
+    refile: (title, filed) => enqueue(() => move(title, filed)),
 
     list: () =>
       enqueue(async () => {
