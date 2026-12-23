@@ -80,6 +80,7 @@ export function StreamPickerOverlay({
 }: StreamPickerOverlayProps) {
   const {
     streams,
+    hiddenStreams,
     isLoading,
     error,
     isResolving,
@@ -100,6 +101,8 @@ export function StreamPickerOverlay({
     },
     [select, onPlay, id, type, isResolving],
   );
+
+  const [showHidden, setShowHidden] = useState(false);
 
   // A resolved source on its way to another player, in place of the list.
   const [external, setExternal] = useState<PlayableSource | null>(null);
@@ -131,6 +134,41 @@ export function StreamPickerOverlay({
     );
   }
 
+  const row = (source: PlayableSource) => {
+    const { title, details } = sourceText(source);
+    const issue = playbackIssue(source);
+    return (
+      <div
+        key={source.id}
+        style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+      >
+        <ListRow
+          title={title}
+          subtitle={
+            details !== undefined || issue !== null ? (
+              <SourceDetails details={details} issue={issue} />
+            ) : undefined
+          }
+          trailing={
+            source.cached === true ? <Badge tone="cached">⚡</Badge> : undefined
+          }
+          onPress={() => void onSelect(source)}
+          style={{ flex: 1, minWidth: 0 }}
+        />
+        <Button
+          variant="ghost"
+          focusKey={externalFocusKey(source)}
+          aria-label={`${labels.externalPlayer}: ${title}`}
+          title={labels.externalPlayer}
+          onPress={() => void openExternal(source)}
+          style={{ width: 44, height: 44, padding: 0, flexShrink: 0 }}
+        >
+          <Icon name="external" size={20} />
+        </Button>
+      </div>
+    );
+  };
+
   return (
     <Dialog
       title={labels.streamsTitle}
@@ -146,48 +184,42 @@ export function StreamPickerOverlay({
         <Callout tone="error" role="alert">
           {error}
         </Callout>
-      ) : streams.length === 0 ? (
+      ) : streams.length + hiddenStreams.length === 0 ? (
         <Callout tone="muted">{labels.streamsEmpty}</Callout>
       ) : (
         <div
           style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}
         >
-          {streams.map((source) => {
-            const { title, details } = sourceText(source);
-            const issue = playbackIssue(source);
-            return (
-              <div
-                key={source.id}
-                style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+          {streams.length === 0 && (
+            <Callout tone="muted">{labels.streamsAllHidden}</Callout>
+          )}
+          {streams.map(row)}
+          {hiddenStreams.length > 0 && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "0.75rem",
+                padding: "0.25rem 0",
+                color: "var(--sand-dim)",
+                fontSize: "var(--fs-small)",
+              }}
+            >
+              <span>
+                {`${hiddenStreams.length} ${hiddenStreams.length === 1 ? labels.sourceHidden : labels.sourcesHidden}`}
+              </span>
+              <Button
+                size="sm"
+                variant="ghost"
+                onPress={() => setShowHidden(!showHidden)}
               >
-                <ListRow
-                  title={title}
-                  subtitle={
-                    details !== undefined || issue !== null ? (
-                      <SourceDetails details={details} issue={issue} />
-                    ) : undefined
-                  }
-                  trailing={
-                    source.cached === true ? (
-                      <Badge tone="cached">⚡</Badge>
-                    ) : undefined
-                  }
-                  onPress={() => void onSelect(source)}
-                  style={{ flex: 1, minWidth: 0 }}
-                />
-                <Button
-                  variant="ghost"
-                  focusKey={externalFocusKey(source)}
-                  aria-label={`${labels.externalPlayer}: ${title}`}
-                  title={labels.externalPlayer}
-                  onPress={() => void openExternal(source)}
-                  style={{ width: 44, height: 44, padding: 0, flexShrink: 0 }}
-                >
-                  <Icon name="external" size={20} />
-                </Button>
-              </div>
-            );
-          })}
+                {showHidden
+                  ? labels.hideHiddenSources
+                  : labels.showHiddenSources}
+              </Button>
+            </div>
+          )}
+          {showHidden && hiddenStreams.map(row)}
         </div>
       )}
 

@@ -92,6 +92,24 @@ describe("SettingsScreen", () => {
     );
   });
 
+  it("stores the preferred quality and the words that hide a source", async () => {
+    const storage = memoryStorage();
+    renderSettings({ storage });
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.qualityNames[1080] }),
+    );
+    const field = screen.getByLabelText(labels.hiddenWordsLabel);
+    fireEvent.change(field, { target: { value: "CAM, cam, 3D" } });
+    fireEvent.submit(field.closest("form")!);
+    await screen.findByText(new RegExp(`${labels.hiddenWordsActive}: 2`));
+    await waitFor(async () =>
+      expect(await storage.get("settings:sources")).toEqual({
+        quality: 1080,
+        hiddenWords: ["cam", "3d"],
+      }),
+    );
+  });
+
   it("says so when a backup can't be made", async () => {
     renderSettings({ storage: memoryStorage({ "addons/installed": "?" }) });
     fireEvent.click(screen.getByRole("button", { name: labels.backupSave }));

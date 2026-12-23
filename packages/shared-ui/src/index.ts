@@ -124,5 +124,8 @@ export type {
 export { useHideWatched } from "./viewmodels/index";
 export type { UseHideWatchedResult } from "./viewmodels/index";
 
+export { useSourcePreferences } from "./viewmodels/index";
+export type { UseSourcePreferencesResult } from "./viewmodels/index";
+
 export { useBackup } from "./viewmodels/index";
 export type { UseBackupResult } from "./viewmodels/index";

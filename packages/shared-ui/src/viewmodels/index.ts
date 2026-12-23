@@ -74,6 +74,8 @@ export { useBackup } from "./use-backup";
 export type { UseBackupResult } from "./use-backup";
 export { useHideWatched } from "./use-hide-watched";
 export type { UseHideWatchedResult } from "./use-hide-watched";
+export { useSourcePreferences } from "./use-source-preferences";
+export type { UseSourcePreferencesResult } from "./use-source-preferences";
 export { airedEpisodes, useWatched } from "./use-watched";
 export type { UseWatchedResult } from "./use-watched";
 

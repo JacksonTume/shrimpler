@@ -20,6 +20,8 @@ import { useCore } from "../context/core-context";
 export interface UseStreamPickerResult {
   /** Ranked candidates (ADR-0004); empty until loaded or when none resolve. */
   streams: readonly PlayableSource[];
+  /** Left out because of the user's hidden words (ADR-0030). */
+  hiddenStreams: readonly PlayableSource[];
   isLoading: boolean;
   /** A labels value ready to render, or null. Never the raw error message. */
   error: string | null;
@@ -57,6 +59,7 @@ export function useStreamPicker(
   const hasDebrid = core.debrid !== undefined;
 
   const [streams, setStreams] = useState<readonly PlayableSource[]>([]);
+  const [hiddenStreams, setHidden] = useState<readonly PlayableSource[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isResolving, setIsResolving] = useState(false);
@@ -70,6 +73,7 @@ export function useStreamPicker(
     setIsLoading(true);
     setError(null);
     setStreams([]);
+    setHidden([]);
     setResolveError(null);
 
     async function load(): Promise<void> {
@@ -78,7 +82,8 @@ export function useStreamPicker(
         if (ignore) {
           return;
         }
-        setStreams(ranked);
+        setStreams(ranked.sources);
+        setHidden(ranked.hidden);
       } catch {
         if (!ignore) {
           setError(labels.streamResolveError);
@@ -133,6 +138,7 @@ export function useStreamPicker(
 
   return {
     streams,
+    hiddenStreams,
     isLoading,
     error,
     hasDebrid,

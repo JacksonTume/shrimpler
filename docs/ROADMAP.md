@@ -94,7 +94,8 @@ services are not wanted. Each item lands as its own PR.
 
 **W3. Press play and keep watching**
 
-- [ ] Stream filters by keyword, and a preferred quality
+- [x] Stream filters by keyword, and a preferred quality
+      (2026-12-23, [ADR-0030](adr/ADR-0030-source-preferences.md))
 - [ ] Next episode reuses the last source choice (`bingeGroup`), with an
       optional countdown. Needs an ADR: ADR-0020 says the app never picks a
       source.

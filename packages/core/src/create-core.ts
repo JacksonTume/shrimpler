@@ -14,7 +14,7 @@ import { createMetadataResolver } from "./metadata/create-resolver";
 import { createTtlCache } from "./cache";
 import type { DebridProvider } from "./debrid/index";
 import type { CanPlayCodec } from "./ranking/index";
-import { createStreamService } from "./streams/index";
+import { createStreamService, loadSourcePreferences } from "./streams/index";
 import type { StreamService } from "./streams/index";
 import { createLibrary } from "./library/index";
 import type { Library } from "./library/index";
@@ -169,6 +169,7 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     metadata,
     debrid: deps.debrid,
     canPlayCodec: deps.canPlayCodec,
+    loadPreferences: () => loadSourcePreferences(deps.storage),
   });
   const discovery = createDiscoveryService({ addons });
   const titleIdKey = (id: ContentId, type: MediaType) =>

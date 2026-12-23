@@ -14,15 +14,23 @@ import type { CanPlayCodec, PlaybackIssue } from "../ranking/playback-support";
 import { rankStreams } from "../ranking/stream-rank";
 import type { ContentId, MediaType } from "../types/ids";
 import type { PlayableSource } from "../types/sources";
+import { DEFAULT_SOURCE_PREFERENCES, hiddenWordMatcher } from "./preferences";
+import type { SourcePreferences } from "./preferences";
+
+export interface RankedStreams {
+  sources: PlayableSource[];
+  /** Left out because they name a word the user hides (ADR-0030), ranked too. */
+  hidden: PlayableSource[];
+}
 
 export interface StreamService {
   /**
-   * Ranked candidates for a content id (ADR-0004). Resolves the id to its IMDb
+   * Ranked candidates for a content id (ADR-0004, ADR-0030). Resolves the id to its IMDb
    * stream key first (title-search results carry tmdb: ids); annotates the
    * debrid-cached signal best-effort before ranking. Empty when no IMDb id
    * resolves or no addon serves the content.
    */
-  getRankedStreams(id: ContentId, type: MediaType): Promise<PlayableSource[]>;
+  getRankedStreams(id: ContentId, type: MediaType): Promise<RankedStreams>;
   /**
    * Resolve a chosen candidate to a source with a directly playable `url`. A
    * source that already has a `url` (direct/IPTV) passes through; a torrent is
@@ -41,10 +49,12 @@ export interface StreamServiceDeps {
   debrid?: DebridProvider;
   /** Undefined when the shell's player isn't limited to known formats. */
   canPlayCodec?: CanPlayCodec;
+  /** What the user wants to see. Asked for each time; defaults to everything. */
+  loadPreferences?: () => Promise<SourcePreferences>;
 }
 
 export function createStreamService(deps: StreamServiceDeps): StreamService {
-  const { addons, metadata, debrid, canPlayCodec } = deps;
+  const { addons, metadata, debrid, canPlayCodec, loadPreferences } = deps;
 
   /** Overlay the debrid instant-availability signal onto sources (non-mutating,
    *  best-effort — a failed check must not drop the list, ADR-0004). */
@@ -72,17 +82,36 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
     }
   }
 
+  async function preferencesFor(type: MediaType): Promise<SourcePreferences> {
+    // They are about releases of a film or episode, not live channels.
+    if (type === "tv" || type === "channel" || loadPreferences === undefined) {
+      return DEFAULT_SOURCE_PREFERENCES;
+    }
+    // Showing too much beats showing nothing.
+    return loadPreferences().catch(() => DEFAULT_SOURCE_PREFERENCES);
+  }
+
   return {
     async getRankedStreams(
       id: ContentId,
       type: MediaType,
-    ): Promise<PlayableSource[]> {
+    ): Promise<RankedStreams> {
       const streamId = await metadata.resolveStreamId(id, type);
       if (streamId === null) {
-        return [];
+        return { sources: [], hidden: [] };
       }
       const sources = await addons.getStreams(streamId, type);
-      return rankStreams(await annotateCached(sources), canPlayCodec);
+      const { quality, hiddenWords } = await preferencesFor(type);
+      const ranked = rankStreams(
+        await annotateCached(sources),
+        canPlayCodec,
+        quality,
+      );
+      const isHidden = hiddenWordMatcher(hiddenWords);
+      return {
+        sources: ranked.filter((source) => !isHidden(source)),
+        hidden: ranked.filter(isHidden),
+      };
     },
 
     async resolveStream(
