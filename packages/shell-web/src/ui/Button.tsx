@@ -6,7 +6,7 @@
 // global [data-focused] rule draws the coral ring.
 
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
-import { useFocusable } from "../focus";
+import { isHeldEnter, useFocusable } from "../focus";
 
 type Variant = "primary" | "ghost" | "subtle";
 type Size = "md" | "sm";
@@ -74,10 +74,10 @@ export function Button({
   const { ref, focused, focusSelf } = useFocusable<object, HTMLButtonElement>({
     focusKey,
     saveLastFocusedChild,
-    onEnterPress: () => {
-      if (disabled !== true && onPress !== undefined) {
-        onPress();
-      }
+    // One press, one action: a held key must not go on to press whatever takes
+    // the focus next.
+    onEnterPress: (_props, details) => {
+      if (disabled !== true && !isHeldEnter(details)) onPress?.();
     },
   });
   return (

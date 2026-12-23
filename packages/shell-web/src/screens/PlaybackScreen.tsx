@@ -910,9 +910,7 @@ export function PlaybackScreen({
               <ExternalPlayerPanel
                 url={source.url}
                 title={title ?? sourceText(source).title}
-                onOpen={() => {
-                  if (isPlaying) playback.togglePlay();
-                }}
+                onOpen={playback.pause}
               />
             </div>
           </PlayerMenu>

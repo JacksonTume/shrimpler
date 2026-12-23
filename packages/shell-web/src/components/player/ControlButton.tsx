@@ -3,15 +3,9 @@
 // focus, so an icon never has to be guessed, with a mouse or with a remote.
 
 import { useState } from "react";
-import { useFocusable } from "../../focus";
-import type { KeyPressDetails } from "../../focus";
+import { isHeldEnter, useFocusable } from "../../focus";
 import { Icon } from "./icons";
 import type { IconName } from "./icons";
-
-/** True for the auto-repeats of a held Enter key; only the first press counts. */
-export function isHeldEnter(details?: KeyPressDetails): boolean {
-  return (details?.pressedKeys["enter"] ?? 1) > 1;
-}
 
 interface ControlButtonProps {
   icon: IconName;

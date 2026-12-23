@@ -259,6 +259,52 @@ describe("PlaybackScreen controls", () => {
     expect(pause).toHaveBeenCalledOnce();
   });
 
+  it("does not start here once opened elsewhere while still loading", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:playlist");
+    URL.revokeObjectURL = vi.fn();
+    renderPlayer(fakeCore());
+    const video = document.querySelector("video")!;
+    const play = vi.fn(() => Promise.resolve());
+    Object.defineProperties(video, {
+      play: { value: play },
+      pause: { value: vi.fn() },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayerFile }),
+    );
+    fireEvent(video, new Event("loadedmetadata"));
+    await settle();
+    expect(play).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: labels.play }));
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it("opens the other player once for a held Enter key", async () => {
+    const createObjectURL = vi.fn(() => "blob:playlist");
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    playableVideo();
+    const enter = { key: "Enter", code: "Enter", keyCode: 13 };
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    await settle();
+    const button = screen.getByRole("button", {
+      name: labels.externalPlayerFile,
+    });
+    await waitFor(() => expect(button.dataset["focused"]).toBe("true"));
+    for (let i = 0; i < 4; i++) {
+      fireEvent.keyDown(window, { ...enter, repeat: i > 0 });
+      await settle();
+    }
+    fireEvent.keyUp(window, enter);
+    expect(createObjectURL).toHaveBeenCalledOnce();
+  });
+
   it("offers another player when the source can't be played here", async () => {
     renderPlayer(fakeCore());
     fireEvent(document.querySelector("video")!, new Event("error"));

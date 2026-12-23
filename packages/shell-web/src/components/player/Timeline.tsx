@@ -7,8 +7,7 @@ import { useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { formatTime, labels, skipStep } from "@shrimpler/shared-ui";
 import type { UseSeekerResult } from "@shrimpler/shared-ui";
-import { useFocusable } from "../../focus";
-import { isHeldEnter } from "./ControlButton";
+import { isHeldEnter, useFocusable } from "../../focus";
 
 interface TimelineProps {
   focusKey: string;

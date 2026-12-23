@@ -29,3 +29,4 @@ export {
   useBackHandler,
 } from "./back";
 export type { BackHandler } from "./back";
+export { isHeldEnter } from "./held-enter";

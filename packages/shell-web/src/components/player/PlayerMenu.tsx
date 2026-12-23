@@ -5,8 +5,7 @@
 
 import { useEffect } from "react";
 import type { ReactNode } from "react";
-import { FocusContext, setFocus, useFocusable } from "../../focus";
-import { isHeldEnter } from "./ControlButton";
+import { FocusContext, isHeldEnter, setFocus, useFocusable } from "../../focus";
 import { Icon } from "./icons";
 
 const MENU_FOCUS_KEY = "PLAYER_MENU";
