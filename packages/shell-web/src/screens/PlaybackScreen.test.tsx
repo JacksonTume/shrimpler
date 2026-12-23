@@ -242,6 +242,118 @@ describe("PlaybackScreen controls", () => {
     });
   });
 
+  it("pauses here when the source is opened in another player", async () => {
+    const createObjectURL = vi.fn(() => "blob:playlist");
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    const { video, pause } = playableVideo();
+    fireEvent(video, new Event("playing"));
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayerFile }),
+    );
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(pause).toHaveBeenCalledOnce();
+  });
+
+  it("does not start here once opened elsewhere while still loading", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:playlist");
+    URL.revokeObjectURL = vi.fn();
+    renderPlayer(fakeCore());
+    const video = document.querySelector("video")!;
+    const play = vi.fn(() => Promise.resolve());
+    Object.defineProperties(video, {
+      play: { value: play },
+      pause: { value: vi.fn() },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayerFile }),
+    );
+    fireEvent(video, new Event("loadedmetadata"));
+    await settle();
+    expect(play).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: labels.play }));
+    expect(play).toHaveBeenCalledOnce();
+  });
+
+  it("opens the other player once for a held Enter key", async () => {
+    const createObjectURL = vi.fn(() => "blob:playlist");
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    playableVideo();
+    const enter = { key: "Enter", code: "Enter", keyCode: 13 };
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    await settle();
+    const button = screen.getByRole("button", {
+      name: labels.externalPlayerFile,
+    });
+    await waitFor(() => expect(button.dataset["focused"]).toBe("true"));
+    for (let i = 0; i < 4; i++) {
+      fireEvent.keyDown(window, { ...enter, repeat: i > 0 });
+      await settle();
+    }
+    fireEvent.keyUp(window, enter);
+    expect(createObjectURL).toHaveBeenCalledOnce();
+  });
+
+  it("keeps shifting subtitles while Enter is held", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:subtitles");
+    URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response("1\n00:00:01,000 --> 00:00:02,000\nHello\n"),
+        ),
+      ),
+    );
+    renderPlayer(
+      fakeCore([{ id: "1", lang: "en", url: "https://subs.example/1.srt" }]),
+    );
+    await settle();
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: /English/ }));
+    const later = await screen.findByRole("button", {
+      name: labels.subtitlesLater,
+    });
+    await settle();
+    act(() => later.focus());
+    await waitFor(() => expect(later.dataset["focused"]).toBe("true"));
+    const enter = { key: "Enter", code: "Enter", keyCode: 13 };
+    for (let i = 0; i < 3; i++) {
+      fireEvent.keyDown(window, { ...enter, repeat: i > 0 });
+      await settle();
+    }
+    fireEvent.keyUp(window, enter);
+    expect(screen.getByText(/1\.5/)).toBeDefined();
+  });
+
+  it("offers another player when the source can't be played here", async () => {
+    renderPlayer(fakeCore());
+    fireEvent(document.querySelector("video")!, new Event("error"));
+    await screen.findByRole("alert");
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    expect(screen.getByText(labels.externalPlayerFileHint)).toBeDefined();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByText(labels.externalPlayerFileHint)).toBeNull(),
+    );
+    expect(screen.getByRole("alert")).toBeDefined();
+  });
+
   it("closes an open menu when the source fails, so Back leaves", async () => {
     const onNavigate = renderPlayer(fakeCore());
     fireEvent.click(screen.getByRole("button", { name: labels.playbackSpeed }));

@@ -68,6 +68,8 @@ export interface Playback {
   resumedAt: number | null;
   /** Toggle playback; returns whether it is now meant to be playing. */
   togglePlay(): boolean;
+  /** Pause, or don't start once the source has loaded. */
+  pause(): void;
   seek(sec: number): void;
   setVolume(volume: number, muted?: boolean): void;
   setRate(rate: number): void;
@@ -132,6 +134,8 @@ export function usePlayback({
   /** Resume (or a retry's restart point) has been applied to this load. */
   const resumedRef = useRef(false);
   const restartAt = useRef(0);
+  /** Paused before the source had loaded, so it must not start by itself. */
+  const heldRef = useRef(false);
   /** The user, or their remembered language, has settled the subtitles. */
   const subtitlesSettled = useRef(false);
   /** The exact file to go back to after a retry, before any language match. */
@@ -152,6 +156,7 @@ export function usePlayback({
     containerRef.current?.appendChild(element);
 
     resumedRef.current = false;
+    heldRef.current = false;
     subtitlesSettled.current = false;
     setStatus("loading");
     setDuration(0);
@@ -231,7 +236,8 @@ export function usePlayback({
       .then(() => {
         if (disposed) return;
         player.setPlaybackRate(latest.current.rate); // a load resets it
-        player.play();
+        if (heldRef.current) setStatus("paused");
+        else player.play();
       })
       .catch(() => {
         if (!disposed) fail();
@@ -365,9 +371,15 @@ export function usePlayback({
     // Ask the element, not `status`: while buffering it is still "playing", and
     // pressing pause then has to pause.
     const play = player.element.paused;
+    heldRef.current = !play;
     if (play) player.play();
     else player.pause();
     return play;
+  }, []);
+
+  const pause = useCallback(() => {
+    heldRef.current = true;
+    playerRef.current?.pause();
   }, []);
 
   const seek = useCallback((sec: number) => {
@@ -419,6 +431,7 @@ export function usePlayback({
     subtitleFailed,
     resumedAt,
     togglePlay,
+    pause,
     seek,
     setVolume,
     setRate,

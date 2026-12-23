@@ -77,6 +77,7 @@ export function Dialog({
               size="sm"
               focusKey={closeFocusKey}
               onPress={onClose}
+              style={{ flexShrink: 0 }}
             >
               {`‹ ${labels.back}`}
             </Button>

@@ -33,3 +33,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0026](ADR-0026-continue-watching-next-episode.md)    | Continue watching moves on to the next episode                       |
 | [ADR-0027](ADR-0027-hide-watched-titles.md)               | Hiding watched titles in home rows and catalogs                      |
 | [ADR-0028](ADR-0028-backup-to-a-file.md)                  | Backup and restore to a file the user keeps                          |
+| [ADR-0029](ADR-0029-open-in-another-player.md)            | Opening a source in another player from the web                      |

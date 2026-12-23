@@ -6,7 +6,7 @@
 // global [data-focused] rule draws the coral ring.
 
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from "react";
-import { useFocusable } from "../focus";
+import { isHeldEnter, useFocusable } from "../focus";
 
 type Variant = "primary" | "ghost" | "subtle";
 type Size = "md" | "sm";
@@ -52,6 +52,9 @@ interface ButtonProps extends Omit<
   variant?: Variant;
   size?: Size;
   onPress?: () => void;
+  /** For a button that takes the focus as it appears: the Enter that opened it
+   *  may still be down, and must not press this one too. */
+  ignoreHeldEnter?: boolean;
   focusKey?: string;
   saveLastFocusedChild?: boolean;
   fullWidth?: boolean;
@@ -63,6 +66,7 @@ export function Button({
   variant = "primary",
   size = "md",
   onPress,
+  ignoreHeldEnter = false,
   focusKey,
   saveLastFocusedChild,
   fullWidth,
@@ -74,10 +78,11 @@ export function Button({
   const { ref, focused, focusSelf } = useFocusable<object, HTMLButtonElement>({
     focusKey,
     saveLastFocusedChild,
-    onEnterPress: () => {
-      if (disabled !== true && onPress !== undefined) {
-        onPress();
+    onEnterPress: (_props, details) => {
+      if (disabled === true || (ignoreHeldEnter && isHeldEnter(details))) {
+        return;
       }
+      onPress?.();
     },
   });
   return (
