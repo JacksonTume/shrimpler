@@ -122,15 +122,15 @@ function useHeight(initial: number) {
   return [height, ref] as const;
 }
 
-/** `active`, but only for `ms` after it turns true. */
-function useBriefly(active: boolean, ms: number): boolean {
+/** `active`, but only for `ms` after it turns true or `what` changes. */
+function useBriefly(active: boolean, ms: number, what?: string): boolean {
   const [expired, setExpired] = useState(false);
   useEffect(() => {
     setExpired(false);
     if (!active) return undefined;
     const timer = setTimeout(() => setExpired(true), ms);
     return () => clearTimeout(timer);
-  }, [active, ms]);
+  }, [active, ms, what]);
   return active && !expired;
 }
 
@@ -265,13 +265,15 @@ export function PlaybackScreen({
   );
 
   // The recap or intro that is playing, up to where skipping it still helps.
+  // One that ends past the end isn't about this file: skipping it would end it.
   const segments = useSegments(contentId, type);
   const isInside = (segment: Segment | undefined): segment is Segment =>
     segment !== undefined &&
     seekable &&
     status !== "ended" &&
     positionSec >= segment.startSec &&
-    positionSec < Math.min(segment.endSec, durationSec) - 1;
+    segment.endSec < durationSec &&
+    positionSec < segment.endSec - 1;
   const skippable = isInside(segments.recap)
     ? { label: labels.skipRecap, toSec: segments.recap.endSec }
     : isInside(segments.intro)
@@ -559,7 +561,7 @@ export function PlaybackScreen({
   const nearEnd = seekable && !isEnded && positionSec >= nextFromSec;
   const showNext = next !== undefined && nearEnd;
   // For a while, and after that along with the controls.
-  const skipIsNew = useBriefly(skippable !== null, NOTE_MS);
+  const skipIsNew = useBriefly(skippable !== null, NOTE_MS, skippable?.label);
   const showSkip = skippable !== null && (skipIsNew || visible);
   const showResumed =
     useBriefly(playback.resumedAt !== null, NOTE_MS) && !resumeDismissed;

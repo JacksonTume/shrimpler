@@ -495,6 +495,40 @@ describe("PlaybackScreen controls", () => {
       expect(video.currentTime).toBe(150);
     });
 
+    it("ignores an intro that ends past the end of the file", async () => {
+      const core = fakeCore([], true, {
+        intro: { startSec: 90, endSec: 5000 },
+      });
+      const { video } = playableVideo(core, next, "series");
+      await settle();
+      at(video, 100);
+      await press("s");
+      expect(video.currentTime).toBe(100);
+      expect(
+        screen.queryByRole("button", { name: labels.skipIntro }),
+      ).toBeNull();
+    });
+
+    it("shows an intro's button for its own time after a recap", async () => {
+      vi.useFakeTimers();
+      try {
+        const core = fakeCore([], true, {
+          recap: { startSec: 0, endSec: 60 },
+          intro: { startSec: 60, endSec: 150 },
+        });
+        const { video } = playableVideo(core, next, "series");
+        await settle();
+        const name = labels.skipIntro;
+        at(video, 1);
+        await act(() => vi.advanceTimersByTimeAsync(7000));
+        fireEvent.click(screen.getByRole("button", { name: labels.skipRecap }));
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+        expect(screen.queryByRole("button", { name })).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("offers the next episode from the start of the credits", async () => {
       const core = fakeCore([], true, SEGMENTS);
       const { video } = playableVideo(core, next, "series");

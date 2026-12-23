@@ -29,8 +29,8 @@ databases have the times, looked up by title, season and episode.
    and can be off for another. The button shows for the first seconds of an intro
    or recap and after that along with the controls. `S` does the same.
 4. **"Next episode" is offered from the start of the credits** when that is known,
-   instead of the last 90 seconds. Times in the first half of the file or past its
-   end are ignored.
+   instead of the last 90 seconds. Credits in the first half of the file,
+   and any times past its end, are ignored.
 5. **Episodes only**, looked up by IMDb id. Found times are kept for 30 days, "not
    known" for half a day, and failures not at all. A failure is not shown.
 
