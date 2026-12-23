@@ -111,6 +111,16 @@ export function createLibrary(deps: LibraryDeps): Library {
     );
   }
 
+  async function listContinueWatching(): Promise<ProgressEntry[]> {
+    const keys = await storage.keys(KEY_PREFIX);
+    const entries = await Promise.all(
+      keys.map((key) => storage.get<ProgressEntry>(key)),
+    );
+    return entries
+      .filter((entry): entry is ProgressEntry => entry !== null)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+  }
+
   return {
     async recordProgress(input: ProgressInput): Promise<void> {
       const detailId = input.titleId ?? detailIdOf(input.id);
@@ -151,15 +161,7 @@ export function createLibrary(deps: LibraryDeps): Library {
 
     getEntry: find,
 
-    async listContinueWatching(): Promise<ProgressEntry[]> {
-      const keys = await storage.keys(KEY_PREFIX);
-      const entries = await Promise.all(
-        keys.map((key) => storage.get<ProgressEntry>(key)),
-      );
-      return entries
-        .filter((entry): entry is ProgressEntry => entry !== null)
-        .sort((a, b) => b.updatedAt - a.updatedAt);
-    },
+    listContinueWatching,
 
     async remove(id: ContentId): Promise<void> {
       const entry = await find(id);
@@ -175,9 +177,16 @@ export function createLibrary(deps: LibraryDeps): Library {
       }
       // Marking a season keeps the dates of the episodes already watched.
       await watched.add(title, ids, false);
-      const entry = await storage.get<ProgressEntry>(keyOf(title.id));
-      if (entry !== null && ids.includes(entry.playableId)) {
-        await storage.delete(keyOf(title.id));
+      const marked = new Set(
+        await Promise.all(ids.map((id) => watched.filedId(title, id))),
+      );
+      for (const entry of await listContinueWatching()) {
+        if (
+          entry.type === title.type &&
+          marked.has(await watched.filedId(entry, entry.playableId))
+        ) {
+          await storage.delete(keyOf(entry.id));
+        }
       }
     },
 

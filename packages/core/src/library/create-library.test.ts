@@ -280,8 +280,38 @@ describe("Library watch history", () => {
       expect(await library.getWatchedIds("tmdb:7", "series")).toEqual([
         "tmdb:7:1:1",
         "tmdb:7:1:2",
+        // For a "tmdb:" show whose episodes have IMDb ids.
+        "tt9:1:1",
+        "tt9:1:2",
       ]);
       expect(await library.listWatched()).toHaveLength(1);
+    });
+
+    it("clears continue watching filed under the other id", async () => {
+      const { library } = libraryWithIds();
+      await library.recordProgress(
+        episode("tmdb:7:1:1", { titleId: "tmdb:7" }),
+      );
+      await library.setWatched(show, ["tt9:1:2"], true);
+      expect(await library.listContinueWatching()).toHaveLength(1);
+      await library.setWatched(show, ["tt9:1:1"], true);
+      expect(await library.listContinueWatching()).toEqual([]);
+    });
+
+    it("keeps a movie and a show with the same TMDB number apart", async () => {
+      const { library, lookup } = libraryWithIds();
+      lookup.online = false;
+      await library.setWatched(
+        { id: "tmdb:7", type: "movie" },
+        ["tmdb:7"],
+        true,
+      );
+      lookup.online = true;
+      await library.setWatched(viaTmdb, ["tmdb:7:1:1"], true);
+      expect((await library.listWatched()).map((t) => t.type).sort()).toEqual([
+        "movie",
+        "series",
+      ]);
     });
 
     it("joins up marks made while the ids could not be matched", async () => {

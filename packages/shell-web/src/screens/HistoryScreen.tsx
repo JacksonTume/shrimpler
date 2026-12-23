@@ -40,7 +40,7 @@ export function HistoryScreen({ onNavigate }: NavigationProps) {
       <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
         {entries.map((entry) => (
           <ListRow
-            key={entry.id}
+            key={`${entry.type}/${entry.id}`}
             data-history={entry.id}
             leading={<PosterThumb src={entry.poster} />}
             title={entry.name}

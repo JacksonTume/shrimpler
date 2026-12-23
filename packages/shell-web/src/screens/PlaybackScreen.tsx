@@ -738,7 +738,12 @@ export function PlaybackScreen({
             </div>
             {showNext && (
               <Button
-                onPress={goNext}
+                onPress={() => {
+                  // Offered during the credits: this episode is done, even
+                  // when a short one hasn't reached the watched threshold.
+                  playback.finish();
+                  goNext();
+                }}
                 data-next-episode
                 style={{ pointerEvents: "auto", boxShadow: "var(--shadow)" }}
               >

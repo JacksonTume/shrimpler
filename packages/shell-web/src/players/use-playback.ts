@@ -74,6 +74,8 @@ export interface Playback {
   pickSubtitle(track: TrackInfo | null): void;
   pickAudio(id: string): void;
   setSubtitleDelay(sec: number): void;
+  /** Count this as watched to the end, e.g. when leaving during the credits. */
+  finish(): void;
   /** Load the source again, from where it stopped. */
   retry(): void;
 }
@@ -378,6 +380,12 @@ export function usePlayback({
     if (wasEnded) player.play(); // going back from the end means "watch it"
   }, []);
 
+  // Saved when the player closes, which is also what keeps that last save from
+  // putting it back in continue watching.
+  const finish = useCallback(() => {
+    positionRef.current = durationRef.current;
+  }, []);
+
   const retry = useCallback(() => {
     if (positionRef.current > 0) restartAt.current = positionRef.current;
     restoreSubtitle.current = activeSubtitle;
@@ -417,6 +425,7 @@ export function usePlayback({
     pickSubtitle,
     pickAudio,
     setSubtitleDelay,
+    finish,
     retry,
   };
 }

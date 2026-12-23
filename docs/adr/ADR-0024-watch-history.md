@@ -16,12 +16,13 @@ next episode and new-episode markers all need that.
 
 1. **Finishing records a watch.** At 95% (ADR-0014's threshold) the movie or
    episode goes into the history as well as leaving continue watching. Starting
-   it again does not remove the mark.
+   it again does not remove the mark. Pressing the "Next episode" offered in the
+   last 90 seconds counts as finishing: in a short episode it appears before 95%.
 2. **People can mark by hand**: a movie, an episode, or a season. Marking a
    season skips episodes that aren't out yet and keeps the dates of those
    already watched. Marking something as watched also takes it out of continue
    watching.
-3. **One record per title** under `library/watched/<titleId>`: a name and poster
+3. **One record per title** under `library/watched/<type>/<titleId>`: a name and poster
    snapshot, and the time each movie or episode id was last watched. No separate
    log of every viewing.
 4. **One title, one record.** TMDB search opens `tmdb:` ids and addons use IMDb

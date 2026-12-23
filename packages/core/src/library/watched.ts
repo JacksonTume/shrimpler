@@ -33,7 +33,8 @@ export interface WatchedStoreDeps {
 }
 
 export interface WatchedStore {
-  /** Watched movie/episode ids of a title, in the form the caller uses. */
+  /** Watched movie/episode ids of a title. When the title has two ids, each
+   *  item is listed under both: a "tmdb:1" show can have "tt1:2:3" episodes. */
   ids(title: Pick<WatchedTarget, "id" | "type">): Promise<ContentId[]>;
   /** Mark as watched. `restamp` moves already-watched items to now. */
   add(
@@ -45,6 +46,12 @@ export interface WatchedStore {
     title: Pick<WatchedTarget, "id" | "type">,
     ids: readonly ContentId[],
   ): Promise<void>;
+  /** The id an item is filed under, to compare items of titles that may have
+   *  been opened with different ids. */
+  filedId(
+    title: Pick<WatchedTarget, "id" | "type">,
+    item: ContentId,
+  ): Promise<ContentId>;
   /** Every title with something watched, most recent first. */
   list(): Promise<WatchedTitle[]>;
 }
@@ -64,7 +71,15 @@ function rebase(id: ContentId, from: ContentId, to: ContentId): ContentId {
 
 export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
   const { storage, now, resolveTitleId } = deps;
-  const keyOf = (id: ContentId): string => KEY_PREFIX + id;
+  // The type is part of the key: "tmdb:1" is both a movie and a show.
+  const keyOf = (id: ContentId, type: MediaType): string =>
+    `${KEY_PREFIX}${type}/${id}`;
+
+  const resolve = async ({
+    id,
+    type,
+  }: Pick<WatchedTarget, "id" | "type">): Promise<ContentId> =>
+    (await resolveTitleId?.(id, type).catch(() => null)) ?? id;
 
   // Each change reads a record and writes it back, so they run one at a time.
   // Reads join the queue: a screen opened right after the player closes sees
@@ -79,13 +94,12 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
   /** The title's record, plus whatever was filed under its other id while the
    *  mapping between the two was unavailable. */
   async function load(title: Pick<WatchedTarget, "id" | "type">) {
-    const resolved = await resolveTitleId?.(title.id, title.type).catch(
-      () => null,
-    );
-    const id = resolved ?? title.id;
-    const record = await storage.get<WatchedTitle>(keyOf(id));
+    const id = await resolve(title);
+    const record = await storage.get<WatchedTitle>(keyOf(id, title.type));
     const stray =
-      id === title.id ? null : await storage.get<WatchedTitle>(keyOf(title.id));
+      id === title.id
+        ? null
+        : await storage.get<WatchedTitle>(keyOf(title.id, title.type));
     const items: Record<ContentId, number> = { ...record?.items };
     for (const [item, at] of Object.entries(stray?.items ?? {})) {
       const key = rebase(item, title.id, id);
@@ -96,18 +110,22 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
 
   async function save(title: WatchedTitle, usedId: ContentId): Promise<void> {
     if (Object.keys(title.items).length > 0) {
-      await storage.set(keyOf(title.id), title);
+      await storage.set(keyOf(title.id, title.type), title);
     } else {
-      await storage.delete(keyOf(title.id));
+      await storage.delete(keyOf(title.id, title.type));
     }
-    if (usedId !== title.id) await storage.delete(keyOf(usedId));
+    if (usedId !== title.id) {
+      await storage.delete(keyOf(usedId, title.type));
+    }
   }
 
   return {
     ids: (title) =>
       enqueue(async () => {
         const { id, items } = await load(title);
-        return Object.keys(items).map((item) => rebase(item, id, title.id));
+        const filed = Object.keys(items);
+        const asOpened = filed.map((item) => rebase(item, id, title.id));
+        return [...new Set([...asOpened, ...filed])];
       }),
 
     add: (title, ids, restamp) =>
@@ -137,6 +155,9 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
         for (const item of ids) delete items[rebase(item, title.id, id)];
         await save({ ...saved, id, items }, title.id);
       }),
+
+    filedId: async (title, item) =>
+      rebase(item, title.id, await resolve(title)),
 
     list: () =>
       enqueue(async () => {

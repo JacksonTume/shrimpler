@@ -1,6 +1,7 @@
 # ADR-0014 — Continue-watching library: data model, keys, throttle, eviction
 
-- Status: Accepted
+- Status: Accepted; the completion rule is superseded by
+  [ADR-0024](ADR-0024-watch-history.md)
 - Date: 2026-07-09
 
 ## Context
