@@ -11,6 +11,17 @@ describe("sourceText", () => {
     ).toEqual({ title: "Addon 4K", details: "A.Film\n8 GB" });
   });
 
+  it("adds the file name when only it names the format", () => {
+    const behaviorHints = { filename: "A.Film.DTS.mkv" };
+    expect(
+      sourceText({ id: "a", kind: "vod", title: "1080p", behaviorHints }),
+    ).toEqual({ title: "1080p", details: "A.Film.DTS.mkv" });
+    expect(
+      sourceText({ id: "a", kind: "vod", title: "1080p DTS", behaviorHints })
+        .details,
+    ).toBeUndefined();
+  });
+
   it("falls back to the quality, then a generic label", () => {
     expect(sourceText({ id: "a", kind: "vod", quality: "720p" })).toEqual({
       title: "720p",

@@ -63,6 +63,17 @@ describe("createCore (§2.2 core-purity smoke test)", () => {
       "library:watchlist",
     ]);
   });
+
+  it("hands canPlayCodec to the stream service (ADR-0023)", async () => {
+    const core = await createCore({
+      storage: createMemoryStorage(),
+      http: createStubHttp(),
+      canPlayCodec: (codec) => codec !== "dts",
+    });
+    expect(
+      core.streams.playbackIssue({ id: "a", kind: "vod", title: "DTS" }),
+    ).toBe("audio");
+  });
 });
 
 declare global {
