@@ -60,6 +60,10 @@ describe("findPlaybackIssue", () => {
       findPlaybackIssue({ id: "a", kind: "vod", title }, onlyAc3);
     expect(check("A.Film.E-AC3")).toBe("audio");
     expect(check("E-AC-3")).toBe("audio");
+    expect(check("A.Film.E.AC3")).toBe("audio");
+    expect(check("A_Film_E_AC3_")).toBe("audio");
+    expect(check("DDPlus 5.1")).toBe("audio");
+    expect(check("A.Film. AC3")).toBeNull();
     expect(check("Dolby Digital Plus")).toBe("audio");
     expect(check("A.Film-AC3")).toBeNull();
     expect(check("Dolby Digital 5.1")).toBeNull();

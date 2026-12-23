@@ -41,12 +41,12 @@ const AUDIO_PATTERNS: readonly CodecPattern[] = [
   [/\bopus(?![a-z])/i, "opus"],
   [/\bflac(?![a-z])/i, "flac"],
   [
-    /\be-?ac-?3(?![a-z])|\bddpa?(?![a-z])|\bdd\+|\bdolby[ .-]?digital[ .-]?(?:plus|\+)/i,
+    /\be[-. ]?ac-?3(?![a-z])|\bddp(?:a|lus)?(?![a-z])|\bdd\+|\bdolby[ .-]?digital[ .-]?(?:plus|\+)/i,
     "eac3",
   ],
   // A hyphen before AC3 is fine ("x264-AC3") unless it makes E-AC3.
   [
-    /(?:^|[^\w-]|(?:^|[^e]|\we)-)ac-?3(?![a-z])|\bdd[ .]?[1-7]\.[01]\b|\bdolby[ .-]?digital(?![ .-]?(?:plus|\+))/i,
+    /(?:^|[^\w. -]|(?:^|[^e]|\we)[. -])ac-?3(?![a-z])|\bdd[ .]?[1-7]\.[01]\b|\bdolby[ .-]?digital(?![ .-]?(?:plus|\+))/i,
     "ac3",
   ],
   [/\bdts(?:x|hd)?(?![a-z])/i, "dts"],
