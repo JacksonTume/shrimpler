@@ -19,6 +19,7 @@
 //   Chromium behind a flag); elsewhere the list is empty and the picker hides.
 
 import { srtToVtt } from "@shrimpler/core";
+import { languageCode } from "@shrimpler/shared-ui";
 import type {
   PlayableSource,
   PlayerAdapter,
@@ -291,6 +292,33 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
       }
     }
     this.emit("tracks", { subtitleTracks, audioTracks, activeAudioTrackId });
+    this.syncForced();
+  }
+
+  /**
+   * With subtitles off, show the forced ones (what is said in another language
+   * than the sound) that go with the sound. They are left out of the menu.
+   */
+  private syncForced(): void {
+    const forced = Array.from(this.video.textTracks).filter(
+      // Safari's own kind, which the DOM types leave out.
+      ({ kind }) => (kind as string) === "forced",
+    );
+    if (forced.length === 0) return;
+    const { audioTracks, activeAudioTrackId, activeSubtitleTrackId } =
+      this.state;
+    const sound = audioTracks.find(({ id }) => id === activeAudioTrackId)?.lang;
+    const isOff = (activeSubtitleTrackId ?? null) === null;
+    const match = !isOff
+      ? undefined
+      : sound !== undefined
+        ? forced.find((t) => languageCode(t.language) === languageCode(sound))
+        : forced.length === 1
+          ? forced[0]
+          : undefined;
+    for (const track of forced) {
+      track.mode = track === match ? "showing" : "disabled";
+    }
   }
 
   /**
@@ -321,8 +349,11 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
         el.kind = "subtitles";
         el.label = entry.info.label;
         if (entry.info.lang !== undefined) el.srclang = entry.info.lang;
-        // Cues exist only once the file is parsed; apply any shift then.
-        el.addEventListener("load", () => this.applyDelay(entry));
+        // Cues exist only once the file is parsed; adjust them then.
+        el.addEventListener("load", () => {
+          this.applyDelay(entry);
+          this.applyLine(entry);
+        });
         el.src = url;
         this.video.appendChild(el);
         entry.track = el.track;
@@ -334,6 +365,7 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
           return undefined;
         }
         this.emit("tracks", { activeSubtitleTrackId: null });
+        this.syncForced();
         this.emit("error", {
           error: {
             code: "SUBTITLE_LOAD",
@@ -375,6 +407,33 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
     entry.delaySec = delaySec;
     this.applyDelay(entry);
     return true;
+  }
+
+  private subtitleLine: number | null = null;
+
+  private applyLine({ track }: ExternalEntry): void {
+    const line = this.subtitleLine;
+    for (const cue of Array.from(track?.cues ?? []) as VTTCue[]) {
+      // Leave cues that their author put somewhere, e.g. over a sign.
+      if (!this.placed.has(cue)) {
+        if (cue.line !== "auto" || line === null) continue;
+        this.placed.add(cue);
+      }
+      cue.line = line ?? "auto";
+    }
+  }
+
+  /** Cues that `applyLine` has moved, and may move again. */
+  private readonly placed = new WeakSet<TextTrackCue>();
+
+  /**
+   * Put addon subtitles on a line of the picture: from the top (0, 1, …), from
+   * the bottom (-1, -2, …), or where the browser would (null). Tracks inside the
+   * media file stay where they are, as their cues arrive while it plays.
+   */
+  setSubtitleLine(line: number | null): void {
+    this.subtitleLine = line;
+    for (const entry of this.external.values()) this.applyLine(entry);
   }
 
   private emit(event: PlayerEventName, payload: PlayerEventPayload = {}): void {
@@ -557,6 +616,7 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
       if (entry.track !== undefined) entry.track.mode = "disabled";
     }
     this.emit("tracks", { activeSubtitleTrackId: trackId });
+    this.syncForced();
     if (trackId === null) return;
 
     const entry = this.external.get(trackId);
@@ -585,6 +645,7 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
       track.enabled = id === trackId;
     }
     this.emit("tracks", { activeAudioTrackId: trackId });
+    this.syncForced();
   }
 
   setPlaybackRate(rate: number): void {

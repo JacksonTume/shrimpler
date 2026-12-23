@@ -105,6 +105,7 @@ export {
   SKIP_SEC,
   SKIP_SETTLE_MS,
   formatTime,
+  findPreferredTrack,
   groupSubtitles,
   languageCode,
   languageName,

@@ -308,6 +308,19 @@ export const labels = {
   subtitlesNone: "No subtitles found for this title.",
   subtitleVersion: "Version",
   subtitleTiming: "Timing",
+  // How subtitles look (ADR-0033).
+  subtitleLook: "Size, colour and position",
+  subtitleLookParts: { size: "Size", colour: "Colour", position: "Position" },
+  subtitleLookOptions: {
+    size: {
+      small: "Small",
+      normal: "Normal",
+      large: "Large",
+      huge: "Very large",
+    },
+    colour: { white: "White", yellow: "Yellow", grey: "Grey" },
+    position: { bottom: "Bottom", higher: "Higher", top: "Top" },
+  },
   subtitlesEarlier: "Earlier",
   subtitlesLater: "Later",
   spaceKey: "Space",

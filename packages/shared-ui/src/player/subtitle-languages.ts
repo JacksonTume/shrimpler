@@ -54,12 +54,12 @@ export function languageName(raw: string, locale = "en"): string {
 }
 
 /**
- * Group tracks by language. The preferred language leads, the rest are
- * alphabetical; a track with no language is grouped under its own label.
+ * Group tracks by language. The preferred languages lead, in their order, the
+ * rest are alphabetical; a track with no language is grouped under its own label.
  */
 export function groupSubtitles(
   tracks: readonly TrackInfo[],
-  preferred: string | null = null,
+  preferred: readonly string[] = [],
   locale = "en",
 ): SubtitleLanguage[] {
   const groups = new Map<string, SubtitleLanguage>();
@@ -77,9 +77,26 @@ export function groupSubtitles(
       });
     }
   }
-  return [...groups.values()].sort((a, b) => {
-    if (a.code === preferred) return -1;
-    if (b.code === preferred) return 1;
-    return a.name.localeCompare(b.name);
-  });
+  const rank = ({ code }: SubtitleLanguage): number => {
+    const index = preferred.indexOf(code);
+    return index < 0 ? preferred.length : index;
+  };
+  return [...groups.values()].sort(
+    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
+  );
+}
+
+/** The track in the first of `languages` that there is one for, and which of
+ *  them that was; null when there is none. */
+export function findPreferredTrack(
+  tracks: readonly TrackInfo[],
+  languages: readonly string[],
+): { track: TrackInfo; choice: number } | null {
+  for (const [choice, language] of languages.entries()) {
+    const track = tracks.find(
+      ({ lang, label }) => languageCode(lang ?? label) === language,
+    );
+    if (track !== undefined) return { track, choice };
+  }
+  return null;
 }

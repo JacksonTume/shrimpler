@@ -7,6 +7,7 @@ import {
   CONTROLS_IDLE_MS,
   SKIP_SETTLE_MS,
   formatTime,
+  findPreferredTrack,
   groupSubtitles,
   languageName,
   skipStep,
@@ -118,13 +119,30 @@ describe("groupSubtitles", () => {
         { id: "3", label: "en", lang: "en" },
         { id: "4", label: "Commentary" },
       ],
-      "fr",
+      ["de", "fr"],
     );
     expect(groups.map((g) => [g.name, g.tracks.map((t) => t.id)])).toEqual([
       ["French", ["2"]],
       ["Commentary", ["4"]],
       ["English", ["1", "3"]],
     ]);
+  });
+});
+
+describe("findPreferredTrack", () => {
+  const tracks = [
+    { id: "1", label: "English", lang: "eng" },
+    { id: "2", label: "French", lang: "fra" },
+  ];
+  it("takes the earliest choice there is a track for", () => {
+    const find = (...languages: string[]) => {
+      const found = findPreferredTrack(tracks, languages);
+      return found && [found.track.id, found.choice];
+    };
+    expect(find("fr", "en")).toEqual(["2", 0]);
+    expect(find("de", "en")).toEqual(["1", 1]);
+    expect(find("de")).toBeNull();
+    expect(find()).toBeNull();
   });
 });
 

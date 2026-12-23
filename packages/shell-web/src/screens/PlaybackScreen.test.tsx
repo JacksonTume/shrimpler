@@ -21,6 +21,7 @@ import {
 import type { Core, EpisodeSegments, PlayableSource } from "@shrimpler/core";
 import {
   destroyFocusEngine,
+  handleBack,
   initBackHandling,
   initFocusEngine,
 } from "../focus";
@@ -186,6 +187,56 @@ describe("PlaybackScreen controls", () => {
       expect(button().getAttribute("aria-pressed")).toBe("true"),
     );
     expect(fetch).toHaveBeenLastCalledWith("https://subs.example/2.srt");
+  });
+
+  it("falls back to the language used before the last one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    const file = (lang: string) => ({
+      id: lang,
+      lang,
+      url: `https://subs.example/${lang}.srt`,
+    });
+    const isPicked = (name: RegExp) =>
+      screen.getByRole("radio", { name }).getAttribute("aria-checked");
+    const open = async (...subtitles: unknown[]) => {
+      cleanup();
+      renderPlayer(fakeCore(subtitles));
+      await settle();
+      fireEvent.click(
+        screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+      );
+    };
+    await open(file("eng"), file("fra"));
+    fireEvent.click(screen.getByRole("radio", { name: /English/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /French/ }));
+    await open(file("eng"), file("fra"));
+    expect(isPicked(/French/)).toBe("true");
+    await open(file("deu"), file("eng"));
+    expect(isPicked(/English/)).toBe("true");
+    await open(file("deu"));
+    expect(isPicked(new RegExp(labels.subtitlesOff))).toBe("true");
+  });
+
+  it("changes how subtitles look, remembers it, and goes back a menu", async () => {
+    renderPlayer(fakeCore());
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: labels.subtitleLook }));
+    const { size, colour } = labels.subtitleLookOptions;
+    fireEvent.click(screen.getByRole("radio", { name: size.large }));
+    fireEvent.click(screen.getByRole("radio", { name: colour.yellow }));
+    act(() => void handleBack());
+    screen.getByRole("dialog", { name: labels.subtitlesAndAudio });
+
+    cleanup();
+    renderPlayer(fakeCore());
+    const { dataset } = document.querySelector("main")!;
+    expect(dataset["subtitleSize"]).toBe("large");
+    expect(dataset["subtitleColour"]).toBe("yellow");
   });
 
   it("plays and pauses from a click on the picture", () => {
