@@ -92,6 +92,15 @@ describe("SettingsScreen", () => {
     );
   });
 
+  it("says so when a backup can't be made", async () => {
+    renderSettings({ storage: memoryStorage({ "addons/installed": "?" }) });
+    fireEvent.click(screen.getByRole("button", { name: labels.backupSave }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      labels.backupNotMade,
+    );
+    expect(screen.queryByText(labels.backupSaved)).toBeNull();
+  });
+
   it("restores a backup after asking, and shows its settings", async () => {
     const text = await createBackup(
       memoryStorage({ [TMDB_API_KEY_STORAGE_KEY]: "from-backup" }),

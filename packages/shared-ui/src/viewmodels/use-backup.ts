@@ -22,8 +22,9 @@ const ERROR_LABELS: Record<BackupErrorReason, string> = {
 };
 
 export interface UseBackupResult {
-  /** The file to save: its suggested name and its text. */
-  createFile(): Promise<{ name: string; text: string }>;
+  /** The file to save: its suggested name and its text. Null, with `error`
+   *  set, when it can't be made. */
+  createFile(): Promise<{ name: string; text: string } | null>;
   /** Check a file. If it can be used, `pending` says what is in it. */
   open(text: string): void;
   /** The opened backup, waiting for a yes: restoring replaces everything. */
@@ -46,19 +47,25 @@ export function useBackup(reloadCore: () => Promise<void>): UseBackupResult {
   const [error, setError] = useState<string | null>(null);
 
   const createFile = useCallback(async () => {
+    setError(null);
     const now = new Date();
     const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
       .map((part) => String(part).padStart(2, "0"))
       .join("-");
-    return {
-      name: `shrimpler-backup-${date}.json`,
-      text: await createBackup(storage),
-    };
+    try {
+      const text = await createBackup(storage);
+      return { name: `shrimpler-backup-${date}.json`, text };
+    } catch {
+      setError(labels.backupNotMade);
+      return null;
+    }
   }, [storage]);
 
   const showError = (cause: unknown): void =>
     setError(
-      ERROR_LABELS[cause instanceof BackupError ? cause.reason : "not-stored"],
+      cause instanceof BackupError
+        ? ERROR_LABELS[cause.reason]
+        : labels.backupUnfinished,
     );
 
   const open = useCallback((text: string) => {

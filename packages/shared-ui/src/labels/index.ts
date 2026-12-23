@@ -331,6 +331,9 @@ export const labels = {
     "It replaces the add-ons, library, watch history and settings that are here now.",
   backupRestoreConfirm: "Replace and restore",
   backupRestored: "Backup restored.",
+  backupNotMade: "The backup could not be made.",
+  backupUnfinished:
+    "Something went wrong while restoring. Reload the app and check what is there.",
   backupInvalid: "This file isn't a backup, or it is damaged.",
   backupTooNew:
     "This backup was made by a newer version of the app. Update the app first.",

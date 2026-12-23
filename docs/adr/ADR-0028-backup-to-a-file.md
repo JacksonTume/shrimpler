@@ -23,7 +23,9 @@ rules out accounts and servers.
    made and what is in it. Merging would need a rule for every kind of record and
    could not bring back something that was removed by mistake.
 5. **All or nothing.** The whole file is checked first, because one bad record
-   can keep the app from starting. If it can't be stored, what was there is put
+   can keep the app from starting. Only what the app needs is required; a wrong
+   name or poster, which add-ons do send, is left out. Saving runs the same check,
+   so that a file that was saved can be restored. If it can't be stored, what was there is put
    back.
 6. **The format has a version.** A file from a newer version is refused. When a
    record changes in a way older files don't fit, `parseBackup` converts them.

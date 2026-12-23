@@ -59,87 +59,122 @@ const isText = (value: unknown): value is string => typeof value === "string";
 const isNumber = (value: unknown): value is number => Number.isFinite(value);
 const isListOf = (value: unknown, isItem: (item: unknown) => boolean) =>
   Array.isArray(value) && value.every(isItem);
-const isMissingOr = (value: unknown, is: (value: unknown) => boolean) =>
-  value === undefined || is(value);
+const textOrNone = (value: unknown) => (isText(value) ? value : undefined);
+const textsOrNone = (value: unknown) =>
+  isListOf(value, isText) ? value : undefined;
+/** Add-ons may send numbers as text, and those are stored as they came. */
+function numberOrNone(value: unknown): number | undefined {
+  const number = isText(value) && value.trim() !== "" ? Number(value) : value;
+  return isNumber(number) ? number : undefined;
+}
+const numberOrZero = (value: unknown) => numberOrNone(value) ?? 0;
+
+/** A record as it should be stored, or undefined when it can't be used. Only
+ *  what the app can't do without is required. The rest came from add-ons,
+ *  unchecked, so it is left out where it is wrong: one odd poster must not make
+ *  a whole backup useless. */
+type Read = (value: unknown, rest: string) => unknown;
 
 /** The part all library records share. */
-function isTitle(value: unknown): value is Fields & { id: string } {
-  return (
-    isRecord(value) &&
-    isText(value["id"]) &&
-    isText(value["type"]) &&
-    isMissingOr(value["name"], isText) &&
-    isMissingOr(value["poster"], isText)
-  );
+function readTitle(value: unknown) {
+  if (!isRecord(value)) return undefined;
+  const { id, type, name, poster } = value;
+  if (!isText(id) || !isText(type)) return undefined;
+  const title = {
+    id,
+    type,
+    name: textOrNone(name),
+    poster: textOrNone(poster),
+  };
+  return { title, fields: value, typedKey: `${type}/${id}` };
 }
 
-const typedKey = ({ type, id }: Fields) => `${String(type)}/${String(id)}`;
+const readProgress: Read = (value, rest) => {
+  const read = readTitle(value);
+  if (read === undefined || read.title.id !== rest) return undefined;
+  const { title, fields } = read;
+  if (!isText(fields["playableId"])) return undefined;
+  return {
+    ...fields,
+    ...title,
+    positionSec: numberOrZero(fields["positionSec"]),
+    durationSec: numberOrZero(fields["durationSec"]),
+    updatedAt: numberOrZero(fields["updatedAt"]),
+    season: numberOrNone(fields["season"]),
+    episode: numberOrNone(fields["episode"]),
+    availableAt: numberOrNone(fields["availableAt"]),
+  };
+};
 
-function isAddon(value: unknown): boolean {
-  if (
-    !isRecord(value) ||
-    !isText(value["manifestUrl"]) ||
-    !/^https?:\/\//i.test(value["manifestUrl"]) ||
-    typeof value["enabled"] !== "boolean" ||
-    !isMissingOr(value["customName"], isText) ||
-    !isMissingOr(value["disabledResources"], (v) => isListOf(v, isText)) ||
-    !isMissingOr(value["hiddenCatalogs"], (v) => isListOf(v, isText))
-  ) {
-    return false;
+const readWatched: Read = (value, rest) => {
+  const read = readTitle(value);
+  if (read === undefined || read.typedKey !== rest) return undefined;
+  const { items } = read.fields;
+  if (!isRecord(items)) return undefined;
+  return {
+    ...read.fields,
+    ...read.title,
+    items: Object.fromEntries(
+      Object.entries(items).map(([id, at]) => [id, numberOrZero(at)]),
+    ),
+  };
+};
+
+const readSaved: Read = (value, rest) => {
+  const read = readTitle(value);
+  if (read === undefined || read.typedKey !== rest) return undefined;
+  return {
+    ...read.fields,
+    ...read.title,
+    year: numberOrNone(read.fields["year"]),
+    addedAt: numberOrZero(read.fields["addedAt"]),
+  };
+};
+
+function readAddon(value: unknown): unknown {
+  if (!isRecord(value)) return undefined;
+  const { manifestUrl, manifest } = value;
+  if (!isText(manifestUrl) || !/^https?:\/\//i.test(manifestUrl)) {
+    return undefined;
   }
   try {
-    parseManifest(value["manifest"], value["manifestUrl"]);
-    return true;
+    return {
+      ...value,
+      manifestUrl,
+      manifest: parseManifest(manifest, manifestUrl),
+      enabled: value["enabled"] !== false,
+      addedAt: numberOrZero(value["addedAt"]),
+      customName: textOrNone(value["customName"]),
+      disabledResources: textsOrNone(value["disabledResources"]),
+      hiddenCatalogs: textsOrNone(value["hiddenCatalogs"]),
+    };
   } catch {
-    return false;
+    return undefined;
   }
 }
 
-/** What goes in a backup: a key or key prefix, and what its values look like
- *  (`rest` is the key after the prefix). The first match counts. */
-const SECTIONS: readonly {
-  prefix: string;
-  isValid: (value: unknown, rest: string) => boolean;
-}[] = [
-  { prefix: ADDONS_KEY, isValid: (value) => isListOf(value, isAddon) },
-  {
-    prefix: "library/cw/",
-    isValid: (value, rest) =>
-      isTitle(value) &&
-      value.id === rest &&
-      isText(value["playableId"]) &&
-      isNumber(value["positionSec"]) &&
-      isNumber(value["durationSec"]) &&
-      isNumber(value["updatedAt"]) &&
-      ["season", "episode", "availableAt"].every((field) =>
-        isMissingOr(value[field], isNumber),
-      ),
-  },
-  {
-    prefix: WATCHED_PREFIX,
-    isValid: (value, rest) =>
-      isTitle(value) &&
-      typedKey(value) === rest &&
-      isRecord(value["items"]) &&
-      Object.values(value["items"]).every(isNumber),
-  },
-  {
-    prefix: SAVED_PREFIX,
-    isValid: (value, rest) =>
-      isTitle(value) &&
-      typedKey(value) === rest &&
-      isNumber(value["addedAt"]) &&
-      isMissingOr(value["year"], isNumber),
-  },
+const readAddons: Read = (value) => {
+  if (!Array.isArray(value)) return undefined;
+  const addons = value.map(readAddon);
+  return addons.includes(undefined) ? undefined : addons;
+};
+
+/** What goes in a backup, by key or key prefix, and how it is read (`rest` is
+ *  the key after the prefix). The first match counts. */
+const SECTIONS: readonly { prefix: string; read: Read }[] = [
+  { prefix: ADDONS_KEY, read: readAddons },
+  { prefix: "library/cw/", read: readProgress },
+  { prefix: WATCHED_PREFIX, read: readWatched },
+  { prefix: SAVED_PREFIX, read: readSaved },
   {
     prefix: "settings:iptv",
-    isValid: (value) => isListOf(value, isRecord),
+    read: (value) => (isListOf(value, isRecord) ? value : undefined),
   },
-  { prefix: "settings:tmdbApiKey", isValid: isText },
-  { prefix: "settings:realDebridToken", isValid: isText },
-  // Whoever reads the others checks what is stored.
-  { prefix: "settings:", isValid: () => true },
-  { prefix: "player:", isValid: () => true },
+  { prefix: "settings:tmdbApiKey", read: textOrNone },
+  { prefix: "settings:realDebridToken", read: textOrNone },
+  // Whoever uses the others checks what is stored.
+  { prefix: "settings:", read: (value) => value },
+  { prefix: "player:", read: (value) => value },
 ];
 
 const sectionOf = (key: string) =>
@@ -155,7 +190,8 @@ async function readAll(storage: StorageAdapter): Promise<Fields> {
   return Object.fromEntries(entries.filter(([, value]) => value !== null));
 }
 
-/** The text of a backup file. It has the user's API keys and add-on links. */
+/** The text of a backup file. It has the user's API keys and add-on links.
+ *  Throws rather than make a file that couldn't be restored. */
 export async function createBackup(
   storage: StorageAdapter,
   now: number = Date.now(),
@@ -164,7 +200,9 @@ export async function createBackup(
     createdAt: new Date(now).toISOString(),
     data: await readAll(storage),
   };
-  return JSON.stringify({ format: FORMAT, version: VERSION, ...backup });
+  const text = JSON.stringify({ format: FORMAT, version: VERSION, ...backup });
+  parseBackup(text);
+  return text;
 }
 
 /** Read a backup file. Throws a BackupError when it can't be used. */
@@ -195,10 +233,9 @@ export function parseBackup(text: string): Backup {
   for (const [key, value] of Object.entries(data)) {
     const section = sectionOf(key);
     if (section === undefined) continue; // not ours to write
-    if (!section.isValid(value, key.slice(section.prefix.length))) {
-      throw new BackupError("invalid");
-    }
-    known[key] = value;
+    const record = section.read(value, key.slice(section.prefix.length));
+    if (record === undefined) throw new BackupError("invalid");
+    known[key] = record;
   }
   return { createdAt, data: known };
 }

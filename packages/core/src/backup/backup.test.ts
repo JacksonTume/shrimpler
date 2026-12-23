@@ -73,9 +73,14 @@ const reasonOf = (run: () => unknown): string | undefined => {
   return undefined;
 };
 
-/** A backup file with these records. */
+/** A backup file with these records, whatever is in them. */
 const fileWith = (data: Record<string, unknown>) =>
-  createBackup(memoryStorage(data).storage, 0);
+  JSON.stringify({
+    format: "shrimpler-backup",
+    version: 1,
+    createdAt: "2026-01-10T12:00:00Z",
+    data,
+  });
 
 describe("backup", () => {
   it("brings everything but caches to another device", async () => {
@@ -120,29 +125,57 @@ describe("backup", () => {
       "library/saved/movie/tt3",
       MINE["library/saved/movie/tt2"],
     ],
-    [
-      "a name that isn't text",
-      "library/saved/movie/tt2",
-      { ...MINE["library/saved/movie/tt2"], name: {} },
-    ],
     ["a key that isn't text", "settings:tmdbApiKey", {}],
-  ])("refuses %s", async (_what, key, value) => {
-    const text = await fileWith({ [key]: value });
+  ])("refuses %s, and to make such a file", async (_what, key, value) => {
+    const text = fileWith({ [key]: value });
     expect(reasonOf(() => parseBackup(text))).toBe("invalid");
+    const { storage } = memoryStorage({ [key]: value });
+    await expect(createBackup(storage)).rejects.toMatchObject({
+      reason: "invalid",
+    });
   });
 
-  it("leaves out records it doesn't know", async () => {
-    const text = (await fileWith({ "player:volume": 1 })).replace(
-      "player:volume",
-      "unknown",
-    );
-    expect(parseBackup(text).data).toEqual({});
+  it("keeps titles with odd details from an add-on", async () => {
+    const odd = { name: {}, poster: null };
+    const { storage } = memoryStorage({
+      "library/cw/tt9": {
+        ...MINE["library/cw/tt9"],
+        ...odd,
+        season: "1",
+        episode: "x",
+        durationSec: null, // how JSON stores NaN and Infinity
+      },
+      "library/watched/movie/tt1": {
+        ...MINE["library/watched/movie/tt1"],
+        ...odd,
+      },
+      "library/saved/movie/tt2": {
+        ...MINE["library/saved/movie/tt2"],
+        ...odd,
+        year: null,
+      },
+    });
+    expect(parseBackup(await createBackup(storage)).data).toEqual({
+      "library/cw/tt9": { ...MINE["library/cw/tt9"], season: 1 },
+      "library/watched/movie/tt1": MINE["library/watched/movie/tt1"],
+      "library/saved/movie/tt2": MINE["library/saved/movie/tt2"],
+    });
+  });
+
+  it("restores an add-on as if it was just added", () => {
+    const manifest = { ...ADDON.manifest, resources: [null, "meta"] };
+    const text = fileWith({ "addons/installed": [{ ...ADDON, manifest }] });
+    expect(parseBackup(text).data["addons/installed"]).toEqual([ADDON]);
+  });
+
+  it("leaves out records it doesn't know", () => {
+    expect(parseBackup(fileWith({ unknown: 1 })).data).toEqual({});
   });
 
   it("puts everything back when there is no room", async () => {
     const mine = { "settings:hideWatched": true, "player:volume": 1 };
     const { storage, all } = memoryStorage(mine, 3);
-    const backup = parseBackup(await fileWith(MINE));
+    const backup = parseBackup(fileWith(MINE));
     await expect(restoreBackup(storage, backup)).rejects.toMatchObject({
       reason: "not-stored",
     });

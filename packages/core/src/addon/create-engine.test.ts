@@ -343,6 +343,24 @@ describe("timeouts", () => {
     expect(errors).toHaveLength(1);
     expect(errors[0]?.error).toBeInstanceOf(AddonTimeoutError);
   });
+
+  it("drops an addon whose answer never finishes", async () => {
+    const errors: AddonEngineError[] = [];
+    const { engine, http } = await engineWith(
+      { [MOVIES_URL]: { body: MOVIES_MANIFEST } },
+      { timeouts: { streamMs: 40 }, onError: (e) => errors.push(e) },
+    );
+    await engine.install(MOVIES_URL);
+    http.get = () =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        text: () => new Promise(() => {}),
+        json: () => new Promise(() => {}),
+      });
+    expect(await engine.getStreams("tt1", "movie")).toEqual([]);
+    expect(errors[0]?.error).toBeInstanceOf(AddonTimeoutError);
+  });
 });
 
 describe("meta", () => {

@@ -76,7 +76,10 @@ export function BackupCard({ backup }: { backup: UseBackupResult }) {
   const [isSaved, setIsSaved] = useState(false);
 
   const save = async (): Promise<void> => {
-    download(await backup.createFile());
+    setIsSaved(false);
+    const file = await backup.createFile();
+    if (file === null) return;
+    download(file);
     setIsSaved(true);
   };
 
