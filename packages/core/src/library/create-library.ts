@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Spec §3, §10 step 8 — Library: continue-watching (ADR-0014) and watch history
-// (ADR-0024); watchlist later. Persists via the injected StorageAdapter.
+// Spec §3, §10 step 8 — Library: continue-watching (ADR-0014), watch history
+// (ADR-0024) and saved titles (ADR-0025). Persists via the injected StorageAdapter.
 // Pure TS: the clock is injectable (like the TTL cache) so eviction is testable
 // and defaults to Date.now(). Records are keyed by *detail* id — a series folds
 // to one entry pointing at the latest-watched episode, not one per episode.
@@ -8,7 +8,9 @@
 import type { StorageAdapter } from "../adapters/storage";
 import type { ContentId, MediaType } from "../types/ids";
 import { parseId } from "../metadata/parse-id";
-import { createWatchedStore } from "./watched";
+import { createSavedStore } from "./saved";
+import type { SavedTitle, SaveTarget } from "./saved";
+import { createWatchedStore, lastWatchedAt } from "./watched";
 import type { WatchedStoreDeps, WatchedTarget, WatchedTitle } from "./watched";
 
 /** A continue-watching record. `id` is the detail id (show id for a series) used
@@ -41,6 +43,16 @@ export interface ProgressInput {
   poster?: string;
 }
 
+/** A saved title, with how far along it is. */
+export interface LibraryTitle extends SavedTitle {
+  /** Watched episodes of a show; 1 for a watched movie. */
+  watchedCount: number;
+  /** 0..1 through the movie or episode that can be resumed, if any. */
+  progress?: number;
+  /** When any of it was last played or marked as watched (epoch ms). */
+  lastWatchedAt?: number;
+}
+
 export interface Library {
   /**
    * Record progress for a playable item. A near-complete item (≥ 95%) is
@@ -67,6 +79,12 @@ export interface Library {
   ): Promise<void>;
   /** The watch history, one entry per title, most recent first. */
   listWatched(): Promise<WatchedTitle[]>;
+  /** Whether a title is in the library, whichever of its ids is given. */
+  isSaved(id: ContentId, type: MediaType): Promise<boolean>;
+  /** Add a title to the library or take it out. Its watch state stays. */
+  setSaved(title: SaveTarget, saved: boolean): Promise<void>;
+  /** The library, last added first. */
+  listSaved(): Promise<LibraryTitle[]>;
 }
 
 export interface LibraryDeps {
@@ -105,6 +123,11 @@ export function createLibrary(deps: LibraryDeps): Library {
     storage,
     now,
     resolveTitleId: deps.resolveTitleId,
+  });
+  const saved = createSavedStore({
+    storage,
+    now,
+    filedId: (title) => watched.filedId(title, title.id),
   });
 
   /** An entry by its own detail id, else by the show an episode id names. */
@@ -150,6 +173,54 @@ export function createLibrary(deps: LibraryDeps): Library {
           }
         }),
     );
+  }
+
+  async function listSaved(): Promise<LibraryTitle[]> {
+    const [titles, history, entries] = await Promise.all([
+      saved.list(),
+      watched.list(),
+      listContinueWatching(),
+    ]);
+    const refOf = (id: ContentId, type: MediaType) => `${type}/${id}`;
+    const watchedByRef = new Map(
+      history.map((title) => [refOf(title.id, title.type), title]),
+    );
+    // Continue watching goes by the id a title was opened with, so an entry
+    // that matches nothing here may be a saved title under its other id.
+    const savedRefs = new Set(titles.map(({ id, type }) => refOf(id, type)));
+    const progressByRef = new Map<string, ProgressEntry>();
+    await Promise.all(
+      entries.map(async (entry) => {
+        let ref = refOf(entry.id, entry.type);
+        if (!savedRefs.has(ref) && savedRefs.size > 0) {
+          ref = refOf(await watched.filedId(entry, entry.id), entry.type);
+        }
+        const other = progressByRef.get(ref);
+        if (other === undefined || other.updatedAt < entry.updatedAt) {
+          progressByRef.set(ref, entry);
+        }
+      }),
+    );
+    return titles.map((title) => {
+      const ref = refOf(title.id, title.type);
+      const seen = watchedByRef.get(ref);
+      const entry = progressByRef.get(ref);
+      const last = Math.max(
+        seen === undefined ? 0 : lastWatchedAt(seen),
+        entry?.updatedAt ?? 0,
+      );
+      return {
+        ...title,
+        watchedCount: Object.keys(seen?.items ?? {}).length,
+        progress:
+          entry === undefined
+            ? undefined
+            : entry.durationSec > 0
+              ? Math.min(1, entry.positionSec / entry.durationSec)
+              : 0,
+        lastWatchedAt: last > 0 ? last : undefined,
+      };
+    });
   }
 
   return {
@@ -219,5 +290,10 @@ export function createLibrary(deps: LibraryDeps): Library {
     },
 
     listWatched: () => watched.list(),
+
+    isSaved: (id, type) => saved.has({ id, type }),
+    setSaved: (title, isSaved) =>
+      isSaved ? saved.add(title) : saved.remove(title),
+    listSaved,
   };
 }

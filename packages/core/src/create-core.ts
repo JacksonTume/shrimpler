@@ -112,8 +112,8 @@ export interface Core {
   readonly discovery: DiscoveryService;
   /**
    * Library/state (§3, §10 step 8): continue-watching (ADR-0014) and watch
-   * history (ADR-0024), fed by player `timeupdate`. The watchlist grows here
-   * later.
+   * history (ADR-0024), fed by player `timeupdate`, and the titles someone
+   * saved (ADR-0025).
    */
   readonly library: Library;
   /**

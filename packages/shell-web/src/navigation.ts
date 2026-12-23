@@ -9,12 +9,15 @@
 // deep-linkable and survive a reload without pulling in a router dependency.
 
 import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
+import type { LibraryView } from "@shrimpler/shared-ui";
 
 export type Route =
   | { screen: "home" }
   | { screen: "addons" }
   | { screen: "settings" }
   | { screen: "history" }
+  // `view` holds the filters, so Back from a title restores them.
+  | { screen: "library"; view?: LibraryView }
   // `query` restores the last search when coming Back from a result.
   | { screen: "search"; query?: string }
   // The category list for a catalog (drill-down step 1) — pick a group before

@@ -74,6 +74,9 @@ export { createLibrary, lastWatchedAt } from "./library/index";
 export type {
   Library,
   LibraryDeps,
+  LibraryTitle,
+  SavedTitle,
+  SaveTarget,
   ProgressEntry,
   ProgressInput,
   WatchedTarget,

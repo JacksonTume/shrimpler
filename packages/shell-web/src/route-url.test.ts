@@ -22,6 +22,25 @@ describe("routeToHash", () => {
     expect(hashToRoute("#/history")).toEqual({ screen: "history" });
   });
 
+  it("keeps the library's filters", () => {
+    const plain: Route = { screen: "library" };
+    expect(routeToHash(plain)).toBe("/library");
+    expect(hashToRoute("#/library")).toEqual(plain);
+
+    const filtered: Route = {
+      screen: "library",
+      view: { type: "movie", status: "unstarted", query: "a/b 50%" },
+    };
+    expect(routeToHash(filtered)).toBe(
+      "/library/movie/unstarted/a%2Fb%2050%25",
+    );
+    expect(hashToRoute(`#${routeToHash(filtered)}`)).toEqual(filtered);
+    expect(hashToRoute("#/library/nope/nope")).toEqual({
+      screen: "library",
+      view: { type: "all", status: "all", query: "" },
+    });
+  });
+
   it("maps categories and filtered catalogs to short kind slugs", () => {
     expect(
       routeToHash({

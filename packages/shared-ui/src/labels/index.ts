@@ -43,6 +43,30 @@ export const labels = {
   markSeasonWatched: "Mark season as watched",
   markSeasonUnwatched: "Mark season as not watched",
 
+  // Library (ADR-0025): titles someone saved, to find again.
+  libraryTitle: "Library",
+  addToLibrary: "Add to library",
+  removeFromLibrary: "Remove from library",
+  libraryEmpty: "Your library is empty",
+  libraryEmptyHint:
+    "Open a movie or show and choose “Add to library” to keep it here.",
+  libraryNoMatches: "Nothing in your library matches",
+  libraryClearFilters: "Clear filters",
+  librarySearch: "Find in your library",
+  libraryTypeGroup: "Type",
+  libraryTypeAll: "Everything",
+  libraryTypeMovies: "Movies",
+  libraryTypeShows: "Shows",
+  libraryStatusGroup: "Watched",
+  libraryStatusAll: "Any",
+  libraryStatusUnstarted: "To watch",
+  libraryStatusStarted: "Started or watched",
+  librarySortGroup: "Sort by",
+  librarySortAdded: "Last added",
+  librarySortWatched: "Last watched",
+  librarySortName: "A to Z",
+  librarySortYear: "Newest release",
+
   // Core-vocabulary → user-facing renames (§9.2 table).
   source: "Source",
   sources: "Sources",

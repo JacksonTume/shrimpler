@@ -6,6 +6,7 @@
 
 import type { StorageAdapter } from "../adapters/storage";
 import type { ContentId, MediaType } from "../types/ids";
+import { createQueue } from "./queue";
 
 /** The title being marked: a movie, or the show an episode belongs to. */
 export interface WatchedTarget {
@@ -104,12 +105,7 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
   // what the player just wrote. The id lookup may use the network, so it comes
   // before the queue: a slow one holds up its own title only.
   // The full list doesn't wait for a title still being looked up.
-  let queue: Promise<unknown> = Promise.resolve();
-  function enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const run = queue.then(task);
-    queue = run.catch(() => undefined);
-    return run;
-  }
+  const enqueue = createQueue();
 
   async function enqueueFor<T>(
     title: Pick<WatchedTarget, "id" | "type">,

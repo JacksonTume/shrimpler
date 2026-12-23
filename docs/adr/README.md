@@ -29,3 +29,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0022](ADR-0022-player-interaction-model.md)          | Player interaction model: one behaviour across mouse, touch, remote  |
 | [ADR-0023](ADR-0023-rank-by-device-playback-support.md)   | Rank sources by what the device can play (extends ADR-0004)          |
 | [ADR-0024](ADR-0024-watch-history.md)                     | Watch history: finished and hand-marked titles, one record per title |
+| [ADR-0025](ADR-0025-library-saved-titles.md)              | Library: one list of saved titles; the watchlist is a filter of it   |

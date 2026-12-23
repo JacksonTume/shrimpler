@@ -60,6 +60,22 @@ export type {
 export { useContinueWatching } from "./viewmodels/index";
 export type { UseContinueWatchingResult } from "./viewmodels/index";
 
+export { useSaved } from "./viewmodels/index";
+export type { UseSavedResult } from "./viewmodels/index";
+export {
+  arrangeLibrary,
+  DEFAULT_LIBRARY_VIEW,
+  isStarted,
+  LIBRARY_SORTS,
+  useLibrary,
+} from "./viewmodels/index";
+export type {
+  LibrarySort,
+  LibraryStatusFilter,
+  LibraryTypeFilter,
+  LibraryView,
+  UseLibraryResult,
+} from "./viewmodels/index";
 export { airedEpisodes, useWatched } from "./viewmodels/index";
 export type { UseWatchedResult } from "./viewmodels/index";
 
