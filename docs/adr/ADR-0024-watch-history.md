@@ -18,10 +18,12 @@ next episode and new-episode markers all need that.
    episode goes into the history as well as leaving continue watching. Starting
    it again does not remove the mark. Pressing the "Next episode" offered in the
    last 90 seconds counts as finishing: in a short episode it appears before 95%.
+   Anything under a minute long is ignored: it is a clip an add-on plays in place
+   of the title ("still downloading"). It doesn't touch the resume point either.
 2. **People can mark by hand**: a movie, an episode, or a season. Marking a
    season skips episodes that aren't out yet and keeps the dates of those
-   already watched. Marking something as watched also takes it out of continue
-   watching.
+   already watched. Finishing or marking something also takes it out of
+   continue watching, whichever of its ids it was started with (point 4).
 3. **One record per title** under `library/watched/<type>/<titleId>`: a name and poster
    snapshot, and the time each movie or episode id was last watched. No separate
    log of every viewing.
@@ -34,11 +36,14 @@ next episode and new-episode markers all need that.
    `kitsu:<show>:<episode>`, where every show folded into one entry. This applies
    to continue watching too.
 6. **Changes run one at a time**, and reads wait for them, because each is a read
-   followed by a write.
+   followed by a write. The id lookup, which may use the network, happens before
+   a change joins the queue, so a slow one delays only its own title.
 
 ## Consequences
 
 - Titles finished before this change are not in the history: they were deleted.
+- A placeholder clip of a minute or more still counts as the title, and a real
+  title under a minute has to be marked by hand.
 - "Is this whole show watched" isn't stored. It depends on the episode list,
   which grows, so whoever asks has to compare.
 - Continue watching still files a title under the id it was opened with, so one

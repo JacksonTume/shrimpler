@@ -45,7 +45,8 @@ export interface Library {
   /**
    * Record progress for a playable item. A near-complete item (≥ 95%) is
    * added to the watch history and leaves continue-watching; trivially small
-   * progress (< 15s) is ignored so a brief open doesn't create an entry.
+   * progress (< 15s) is ignored so a brief open doesn't create an entry, and
+   * so is anything under a minute long, which is a clip and not the title.
    */
   recordProgress(input: ProgressInput): Promise<void>;
   /** The continue-watching entry for a content id (playable or detail id), or
@@ -81,6 +82,9 @@ const KEY_PREFIX = "library/cw/";
 const COMPLETE_RATIO = 0.95;
 /** Below this many seconds, progress is too small to be worth resuming. */
 const MIN_POSITION_SEC = 15;
+/** Shorter than this is a clip shown in place of the title ("still
+ *  downloading"), not the title. */
+const MIN_DURATION_SEC = 60;
 
 /** The detail id for a content id: a series episode ("show:S:E") folds to its
  *  show id; a movie id is unchanged. */
@@ -121,8 +125,30 @@ export function createLibrary(deps: LibraryDeps): Library {
       .sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
+  /** Take watched items out of continue watching, also where the title was
+   *  opened with its other id ("tmdb:1" and "tt1"). */
+  async function clearWatched(
+    title: Pick<WatchedTarget, "id" | "type">,
+    ids: readonly ContentId[],
+  ): Promise<void> {
+    const filed = await Promise.all(
+      ids.map((id) => watched.filedId(title, id)),
+    );
+    const entries = await listContinueWatching();
+    await Promise.all(
+      entries
+        .filter((entry) => entry.type === title.type)
+        .map(async (entry) => {
+          if (filed.includes(await watched.filedId(entry, entry.playableId))) {
+            await storage.delete(keyOf(entry.id));
+          }
+        }),
+    );
+  }
+
   return {
     async recordProgress(input: ProgressInput): Promise<void> {
+      if (input.durationSec > 0 && input.durationSec < MIN_DURATION_SEC) return;
       const detailId = input.titleId ?? detailIdOf(input.id);
       const key = keyOf(detailId);
 
@@ -132,10 +158,12 @@ export function createLibrary(deps: LibraryDeps): Library {
         input.positionSec / input.durationSec >= COMPLETE_RATIO
       ) {
         const { type, name, poster } = input;
+        const title = { id: detailId, type, name, poster };
         await Promise.all([
           storage.delete(key),
-          watched.add({ id: detailId, type, name, poster }, [input.id], true),
+          watched.add(title, [input.id], true),
         ]);
+        await clearWatched(title, [input.id]);
         return;
       }
       // Too early to be a meaningful resume point.
@@ -177,17 +205,7 @@ export function createLibrary(deps: LibraryDeps): Library {
       }
       // Marking a season keeps the dates of the episodes already watched.
       await watched.add(title, ids, false);
-      const marked = new Set(
-        await Promise.all(ids.map((id) => watched.filedId(title, id))),
-      );
-      for (const entry of await listContinueWatching()) {
-        if (
-          entry.type === title.type &&
-          marked.has(await watched.filedId(entry, entry.playableId))
-        ) {
-          await storage.delete(keyOf(entry.id));
-        }
-      }
+      await clearWatched(title, ids);
     },
 
     listWatched: () => watched.list(),

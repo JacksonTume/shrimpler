@@ -43,8 +43,21 @@ export function useWatched({
 
   const setWatched = useCallback(
     async (ids: readonly ContentId[], watched: boolean): Promise<void> => {
-      await library.setWatched({ id, type, name, poster }, ids, watched);
-      setVersion((v) => v + 1);
+      // Show it at once: saving may wait for a metadata lookup.
+      setLoaded((current) => {
+        if (current?.id !== id) return current;
+        const next = new Set(current.ids);
+        for (const item of ids) {
+          if (watched) next.add(item);
+          else next.delete(item);
+        }
+        return { id, ids: next };
+      });
+      try {
+        await library.setWatched({ id, type, name, poster }, ids, watched);
+      } finally {
+        setVersion((v) => v + 1);
+      }
     },
     [library, id, type, name, poster],
   );
