@@ -82,8 +82,8 @@ services are not wanted. Each item lands as its own PR.
 
 - [x] Watched history, with "mark as watched" for an episode, season or film
       (2026-12-23, [ADR-0024](adr/ADR-0024-watch-history.md))
-- [ ] Continue watching moves on to the next episode (today, finishing an
-      episode removes the show)
+- [x] Continue watching moves on to the next episode
+      (2026-12-23, [ADR-0026](adr/ADR-0026-continue-watching-next-episode.md))
 - [x] Library and watchlist, with sorting
       (2026-12-23, [ADR-0025](adr/ADR-0025-library-saved-titles.md))
 - [ ] Hide watched titles

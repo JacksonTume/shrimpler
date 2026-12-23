@@ -11,9 +11,10 @@ import {
   useAddonBoard,
   useContinueWatching,
 } from "@shrimpler/shared-ui";
+import { isUpNext } from "@shrimpler/core";
 import type { AddonCatalogRow, ProgressEntry } from "@shrimpler/core";
 import { setFocus } from "../focus";
-import { Button, Card, PosterCard, Rail, Screen, Wordmark } from "../ui";
+import { Badge, Button, Card, PosterCard, Rail, Screen, Wordmark } from "../ui";
 import type { NavigationProps } from "../navigation";
 import { isIptvEnabled } from "../features";
 
@@ -57,7 +58,8 @@ function ContinueWatchingSection({ onNavigate }: NavigationProps) {
           <PosterCard
             title={`${entry.name ?? entry.id}${episodeTag(entry)}`}
             poster={entry.poster}
-            progress={progressFraction(entry)}
+            progress={isUpNext(entry) ? undefined : progressFraction(entry)}
+            badge={isUpNext(entry) ? <Badge>{labels.upNext}</Badge> : undefined}
             width={168}
             // Resume: open detail with the picker for the exact movie/episode.
             onPress={() =>

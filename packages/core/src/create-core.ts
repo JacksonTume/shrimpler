@@ -111,7 +111,7 @@ export interface Core {
    */
   readonly discovery: DiscoveryService;
   /**
-   * Library/state (§3, §10 step 8): continue-watching (ADR-0014) and watch
+   * Library/state (§3, §10 step 8): continue-watching (ADR-0014, ADR-0026) and watch
    * history (ADR-0024), fed by player `timeupdate`, and the titles someone
    * saved (ADR-0025).
    */
@@ -173,6 +173,7 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
   const library = createLibrary({
     storage: deps.storage,
     now: deps.now,
+    listEpisodes: (showId) => metadata.resolveEpisodes(showId),
     // The IMDb id where there is one. Remembered, so a watched title is still
     // recognized while the metadata provider can't be reached.
     async resolveTitleId(id, type) {

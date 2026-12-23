@@ -9,14 +9,17 @@ import type { StorageAdapter } from "../adapters/storage";
 import type { ContentId, MediaType } from "../types/ids";
 import { withTimeout } from "../addon/timeout";
 import { parseId } from "../metadata/parse-id";
+import type { EpisodeRef } from "../types/meta";
+import { nextEpisode } from "./next-episode";
 import { createSavedStore } from "./saved";
 import type { SavedTitle, SaveTarget } from "./saved";
 import { createWatchedStore, lastWatchedAt } from "./watched";
 import type { WatchedStoreDeps, WatchedTarget, WatchedTitle } from "./watched";
 
 /** A continue-watching record. `id` is the detail id (show id for a series) used
- *  to open detail; `playableId` is the exact movie/episode last watched, used to
- *  resume that specific item. */
+ *  to open detail; `playableId` is the exact movie/episode to resume. That is
+ *  the one last watched or, once that was finished, the next episode: then
+ *  `positionSec` and `durationSec` are 0 (ADR-0026). */
 export interface ProgressEntry {
   id: ContentId;
   playableId: ContentId;
@@ -28,6 +31,14 @@ export interface ProgressEntry {
   poster?: string;
   season?: number; // series only
   episode?: number;
+  /** When an episode that isn't out yet comes out (epoch ms). Until then the
+   *  entry is not listed. */
+  availableAt?: number;
+}
+
+/** Whether an entry is a next episode that hasn't been started. */
+export function isUpNext(entry: ProgressEntry): boolean {
+  return entry.positionSec === 0;
 }
 
 /** What a caller reports on a `timeupdate`; the library stamps updatedAt. */
@@ -60,7 +71,8 @@ export interface LibraryTitle extends SavedTitle {
 export interface Library {
   /**
    * Record progress for a playable item. A near-complete item (≥ 95%) is
-   * added to the watch history and leaves continue-watching; trivially small
+   * added to the watch history and leaves continue-watching, where a show's
+   * next unwatched episode takes its place (ADR-0026); trivially small
    * progress (< 15s) is ignored so a brief open doesn't create an entry, and
    * so is anything under a minute long, which is a clip and not the title.
    */
@@ -75,7 +87,8 @@ export interface Library {
   /** Which of a title's playable ids (the movie, or episodes) were watched. */
   getWatchedIds(titleId: ContentId, type: MediaType): Promise<ContentId[]>;
   /** Mark a movie or episodes as watched or not. Marking as watched also takes
-   *  them out of continue-watching. */
+   *  them out of continue-watching; a show that was there moves on to its next
+   *  unwatched episode. */
   setWatched(
     title: WatchedTarget,
     ids: readonly ContentId[],
@@ -97,6 +110,9 @@ export interface LibraryDeps {
   now?: () => number;
   /** Files one title's history under one id (see watched.ts). */
   resolveTitleId?: WatchedStoreDeps["resolveTitleId"];
+  /** A show's episodes, to move on to the next one. Without it, a show leaves
+   *  continue-watching when an episode is finished. */
+  listEpisodes?: (showId: ContentId) => Promise<readonly EpisodeRef[]>;
 }
 
 const KEY_PREFIX = "library/cw/";
@@ -147,41 +163,126 @@ export function createLibrary(deps: LibraryDeps): Library {
     );
   }
 
-  async function listContinueWatching(): Promise<ProgressEntry[]> {
+  // The number of the last change to each entry. Finding the next episode can
+  // take a while, and must not undo what happened to the entry meanwhile.
+  const lastChange = new Map<string, number>();
+  let changes = 0;
+  function startChange(id: ContentId): number {
+    lastChange.set(keyOf(id), ++changes);
+    return changes;
+  }
+
+  function putEntry(entry: ProgressEntry): Promise<void> {
+    startChange(entry.id);
+    return storage.set(keyOf(entry.id), entry);
+  }
+
+  function deleteEntry(id: ContentId): Promise<void> {
+    startChange(id);
+    return storage.delete(keyOf(id));
+  }
+
+  /** Every entry, also those of episodes that aren't out yet. */
+  async function listEntries(): Promise<ProgressEntry[]> {
     const keys = await storage.keys(KEY_PREFIX);
     const entries = await Promise.all(
       keys.map((key) => storage.get<ProgressEntry>(key)),
     );
-    return entries
-      .filter((entry): entry is ProgressEntry => entry !== null)
-      .sort((a, b) => b.updatedAt - a.updatedAt);
+    return entries.filter((entry): entry is ProgressEntry => entry !== null);
+  }
+
+  async function listContinueWatching(): Promise<ProgressEntry[]> {
+    // An episode that just came out goes on top, like one just watched.
+    const since = ({ updatedAt, availableAt = 0 }: ProgressEntry) =>
+      Math.max(updatedAt, availableAt);
+    return (await listEntries())
+      .filter(({ availableAt = 0 }) => availableAt <= now())
+      .sort((a, b) => since(b) - since(a));
+  }
+
+  /** Put a show's next unwatched episode in continue watching, unless its entry
+   *  was changed after `change`. Call it once `finished` is in the history. */
+  async function moveOn(
+    title: WatchedTarget,
+    finished: ContentId,
+    change: number,
+  ): Promise<void> {
+    if (title.type !== "series" || deps.listEpisodes === undefined) return;
+    const [episodes, watchedIds] = await Promise.all([
+      deps.listEpisodes(title.id).catch(() => []),
+      watched.ids(title),
+    ]);
+    const next = nextEpisode(episodes, finished, watchedIds);
+    if (next === null || lastChange.get(keyOf(title.id)) !== change) return;
+    const releasedAt = Date.parse(next.released ?? "");
+    await putEntry({
+      id: title.id,
+      playableId: next.id,
+      type: title.type,
+      positionSec: 0,
+      durationSec: 0,
+      updatedAt: now(),
+      name: title.name,
+      poster: title.poster,
+      season: next.season,
+      episode: next.episode,
+      availableAt: releasedAt > now() ? releasedAt : undefined,
+    });
+  }
+
+  /** Drop a show's next episode where it is listed under its other id: it is
+   *  being watched under this one. */
+  async function clearUpNextElsewhere(title: TitleRef): Promise<void> {
+    const others = (await listEntries()).filter(
+      (entry) =>
+        entry.type === title.type && entry.id !== title.id && isUpNext(entry),
+    );
+    if (others.length === 0) return;
+    const filed = await filedId(title);
+    await Promise.all(
+      others.map(async (entry) => {
+        const change = lastChange.get(keyOf(entry.id));
+        if ((await filedId(entry)) !== filed) return;
+        if (lastChange.get(keyOf(entry.id)) === change) {
+          await deleteEntry(entry.id);
+        }
+      }),
+    );
   }
 
   /** Take watched items out of continue watching, also where the title was
    *  opened with its other id ("tmdb:1" and "tt1"). `entries` is the list from
    *  when they were watched: the id lookup can take a while, and an item started
-   *  again meanwhile keeps its new entry. */
+   *  again meanwhile keeps its new entry. Returns what was taken out, each with
+   *  the number of that change. */
   async function clearWatched(
     title: Pick<WatchedTarget, "id" | "type">,
     ids: readonly ContentId[],
     entries: readonly ProgressEntry[],
-  ): Promise<void> {
+  ): Promise<{ entry: ProgressEntry; change: number }[]> {
     const filed = await Promise.all(
       ids.map((id) => watched.filedId(title, id)),
     );
-    await Promise.all(
+    const cleared = await Promise.all(
       entries
         .filter((entry) => entry.type === title.type)
         .map(async (entry) => {
           if (!filed.includes(await watched.filedId(entry, entry.playableId))) {
-            return;
+            return [];
           }
           const current = await storage.get<ProgressEntry>(keyOf(entry.id));
-          if (current?.updatedAt === entry.updatedAt) {
-            await storage.delete(keyOf(entry.id));
+          if (
+            current?.updatedAt !== entry.updatedAt ||
+            current.playableId !== entry.playableId
+          ) {
+            return [];
           }
+          const change = startChange(entry.id);
+          await storage.delete(keyOf(entry.id));
+          return [{ entry, change }];
         }),
     );
+    return cleared.flat();
   }
 
   async function listSaved(): Promise<LibraryTitle[]> {
@@ -238,7 +339,7 @@ export function createLibrary(deps: LibraryDeps): Library {
         ...title,
         watchedCount: Object.keys(seen?.items ?? {}).length,
         progress:
-          entry === undefined
+          entry === undefined || isUpNext(entry)
             ? undefined
             : entry.durationSec > 0
               ? Math.min(1, entry.positionSec / entry.durationSec)
@@ -253,21 +354,34 @@ export function createLibrary(deps: LibraryDeps): Library {
     async recordProgress(input: ProgressInput): Promise<void> {
       if (input.durationSec > 0 && input.durationSec < MIN_DURATION_SEC) return;
       const detailId = input.titleId ?? detailIdOf(input.id);
-      const key = keyOf(detailId);
+      const previous = await storage.get<ProgressEntry>(keyOf(detailId));
 
-      // Finished → into the history, and out of continue-watching.
+      // Finished → into the history, and on to the next episode.
       if (
         input.durationSec > 0 &&
         input.positionSec / input.durationSec >= COMPLETE_RATIO
       ) {
         const { type, name, poster } = input;
         const title = { id: detailId, type, name, poster };
+        const change = startChange(detailId);
+        // This runs again as the credits play. Once the show has moved on, its
+        // entry stays in place until the next one is known.
+        const hasMovedOn =
+          previous !== null &&
+          isUpNext(previous) &&
+          previous.playableId !== input.id;
         const [entries] = await Promise.all([
-          listContinueWatching(),
-          storage.delete(key),
+          listEntries(),
+          hasMovedOn ? undefined : storage.delete(keyOf(detailId)),
           watched.add(title, [input.id], true),
         ]);
-        await clearWatched(title, [input.id], entries);
+        await moveOn(title, input.id, change);
+        await clearWatched(
+          title,
+          [input.id],
+          entries.filter(({ id }) => id !== detailId),
+        );
+        await clearUpNextElsewhere(title);
         return;
       }
       // Too early to be a meaningful resume point.
@@ -288,7 +402,8 @@ export function createLibrary(deps: LibraryDeps): Library {
         season,
         episode,
       };
-      await storage.set(key, entry);
+      await putEntry(entry);
+      if (previous === null) await clearUpNextElsewhere(entry);
     },
 
     getEntry: find,
@@ -297,7 +412,7 @@ export function createLibrary(deps: LibraryDeps): Library {
 
     async remove(id: ContentId): Promise<void> {
       const entry = await find(id);
-      if (entry !== null) await storage.delete(keyOf(entry.id));
+      if (entry !== null) await deleteEntry(entry.id);
     },
 
     getWatchedIds: (titleId, type) => watched.ids({ id: titleId, type }),
@@ -309,10 +424,15 @@ export function createLibrary(deps: LibraryDeps): Library {
       }
       // Marking a season keeps the dates of the episodes already watched.
       const [entries] = await Promise.all([
-        listContinueWatching(),
+        listEntries(),
         watched.add(title, ids, false),
       ]);
-      await clearWatched(title, ids, entries);
+      const cleared = await clearWatched(title, ids, entries);
+      await Promise.all(
+        cleared.map(({ entry, change }) =>
+          moveOn(entry, entry.playableId, change),
+        ),
+      );
     },
 
     listWatched: () => watched.list(),

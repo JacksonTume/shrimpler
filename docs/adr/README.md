@@ -30,3 +30,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0023](ADR-0023-rank-by-device-playback-support.md)   | Rank sources by what the device can play (extends ADR-0004)          |
 | [ADR-0024](ADR-0024-watch-history.md)                     | Watch history: finished and hand-marked titles, one record per title |
 | [ADR-0025](ADR-0025-library-saved-titles.md)              | Library: one list of saved titles; the watchlist is a filter of it   |
+| [ADR-0026](ADR-0026-continue-watching-next-episode.md)    | Continue watching moves on to the next episode                       |

@@ -5,7 +5,8 @@
 
 import { describe, expect, it } from "vitest";
 import type { StorageAdapter } from "../adapters/storage";
-import { createLibrary } from "./create-library";
+import type { EpisodeRef } from "../types/meta";
+import { createLibrary, isUpNext } from "./create-library";
 import type { ProgressInput } from "./create-library";
 
 function memoryStorage(): StorageAdapter {
@@ -391,5 +392,143 @@ describe("Library watch history", () => {
         items: { "tt9:1:1": 1, "tt9:1:2": 1 },
       });
     });
+  });
+});
+
+describe("Library moving on to the next episode", () => {
+  const show = { id: "tt9", type: "series", name: "A Show" };
+  const DAY = 24 * 60 * 60 * 1000;
+
+  function ep(season: number, number: number, released?: string): EpisodeRef {
+    return {
+      id: `tt9:${season}:${number}`,
+      season,
+      episode: number,
+      released,
+    };
+  }
+
+  function showLibrary(
+    listEpisodes: () => Promise<EpisodeRef[]> = () =>
+      // Out of order, as add-ons may send them.
+      Promise.resolve([ep(2, 1), ep(1, 2), ep(1, 1), ep(0, 1)]),
+  ) {
+    const clock = { now: Date.parse("2026-01-10") };
+    const library = createLibrary({
+      storage: memoryStorage(),
+      now: () => clock.now,
+      resolveTitleId: (id) => Promise.resolve(id === "tmdb:7" ? "tt9" : id),
+      listEpisodes,
+    });
+    const finish = (id: string, titleId?: string) =>
+      library.recordProgress(
+        episode(id, { titleId, positionSec: 2900, name: "A Show" }),
+      );
+    const listed = async () =>
+      (await library.listContinueWatching()).map((e) => e.playableId);
+    return { library, clock, finish, listed };
+  }
+
+  it("lists the next episode, not started", async () => {
+    const { library, finish } = showLibrary();
+    await library.recordProgress(episode("tt9:1:1"));
+    await finish("tt9:1:1");
+    const [entry] = await library.listContinueWatching();
+    expect(entry).toMatchObject({
+      id: "tt9",
+      playableId: "tt9:1:2",
+      name: "A Show",
+      season: 1,
+      episode: 2,
+      positionSec: 0,
+    });
+    expect(isUpNext(entry!)).toBe(true);
+  });
+
+  it("goes on to the next season and stops after the last episode", async () => {
+    const { finish, listed } = showLibrary();
+    await finish("tt9:1:2");
+    expect(await listed()).toEqual(["tt9:2:1"]);
+    await finish("tt9:2:1");
+    expect(await listed()).toEqual([]);
+  });
+
+  it("does not go on from a special to the first season", async () => {
+    const { finish, listed } = showLibrary();
+    await finish("tt9:0:1");
+    expect(await listed()).toEqual([]);
+  });
+
+  it("skips episodes that were already watched", async () => {
+    const { library, finish, listed } = showLibrary();
+    await library.setWatched(show, ["tt9:1:2"], true);
+    await finish("tt9:1:1");
+    expect(await listed()).toEqual(["tt9:2:1"]);
+  });
+
+  it("moves on by hand only where the show was already listed", async () => {
+    const { library, finish, listed } = showLibrary();
+    await library.setWatched(show, ["tt9:1:1"], true);
+    expect(await listed()).toEqual([]);
+    await finish("tt9:1:1");
+    await library.setWatched(show, ["tt9:1:1", "tt9:1:2"], true);
+    expect(await listed()).toEqual(["tt9:2:1"]);
+  });
+
+  it("holds back an episode until it is out, then lists it on top", async () => {
+    const { library, clock, finish, listed } = showLibrary(() =>
+      Promise.resolve([ep(1, 1), ep(1, 2, "2026-01-12")]),
+    );
+    await finish("tt9:1:1");
+    expect(await listed()).toEqual([]);
+    clock.now += DAY;
+    await library.recordProgress(movie());
+    clock.now += DAY;
+    expect(await listed()).toEqual(["tt9:1:2", "tt1"]);
+  });
+
+  it("stays removed until another episode is finished", async () => {
+    const { library, finish, listed } = showLibrary();
+    await finish("tt9:1:1");
+    await library.remove("tt9");
+    expect(await listed()).toEqual([]);
+    await finish("tt9:1:2");
+    expect(await listed()).toEqual(["tt9:2:1"]);
+  });
+
+  it("keeps what happened while the episodes were looked up", async () => {
+    let answer = (_episodes: EpisodeRef[]): void => {};
+    const slow = new Promise<EpisodeRef[]>((resolve) => (answer = resolve));
+    const { library, finish, listed } = showLibrary(() => slow);
+    const finishing = finish("tt9:1:1");
+    await library.getWatchedIds("tt9", "series");
+    await library.recordProgress(episode("tt9:2:1"));
+    answer([ep(1, 1), ep(1, 2), ep(2, 1)]);
+    await finishing;
+    expect(await listed()).toEqual(["tt9:2:1"]);
+  });
+
+  it("just takes the show out when its episodes can't be found", async () => {
+    const { finish, listed } = showLibrary(() =>
+      Promise.reject(new Error("offline")),
+    );
+    await finish("tt9:1:1");
+    expect(await listed()).toEqual([]);
+  });
+
+  it("lists a show once when it goes on under its other id", async () => {
+    const { library, finish, listed } = showLibrary();
+    await finish("tt9:1:1");
+    await library.recordProgress(episode("tmdb:7:1:2", { titleId: "tmdb:7" }));
+    expect(await listed()).toEqual(["tmdb:7:1:2"]);
+  });
+
+  it("gives a saved show no progress for an episode not started", async () => {
+    const { library, finish } = showLibrary();
+    await library.setSaved(show, true);
+    await finish("tt9:1:1");
+    const [title] = await library.listSaved();
+    expect(title).toMatchObject({ resumeId: "tt9", watchedCount: 1 });
+    expect(title!.progress).toBeUndefined();
   });
 });
