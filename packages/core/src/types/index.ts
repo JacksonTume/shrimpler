@@ -4,6 +4,7 @@ export type { MetaPreview, MetaDetail, EpisodeRef } from "./meta";
 export type {
   PlaybackKind,
   PlayableSource,
+  VideoFile,
   SubtitleTrack,
   DrmConfig,
 } from "./sources";

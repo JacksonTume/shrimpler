@@ -109,7 +109,9 @@ services are not wanted. Each item lands as its own PR.
 - [x] Second-choice subtitle and audio languages; automatic forced subtitles
       (2026-12-23, ADR-0033)
 - [x] Picture-in-picture, media keys and crop to fill (2026-12-23)
-- [ ] Automatic subtitle sync
+- [x] Automatic subtitle sync: subtitles that match the file being played
+      (2026-12-23, [ADR-0034](adr/ADR-0034-subtitles-for-the-file.md)); lining up the
+      others by their sound needs a server or a native shell, so it is in the backlog
 
 **W4. Make it yours**
 

@@ -5,7 +5,11 @@
 
 import type { ContentId, MediaType } from "../types/ids";
 import type { MetaPreview, MetaDetail } from "../types/meta";
-import type { PlayableSource, SubtitleTrack } from "../types/sources";
+import type {
+  PlayableSource,
+  SubtitleTrack,
+  VideoFile,
+} from "../types/sources";
 import type {
   AddonPreview,
   AddonSettings,
@@ -65,5 +69,10 @@ export interface AddonEngine {
   getCatalogGenres(type: MediaType, catalogId: string): Promise<CatalogGenre[]>;
   getMeta(id: ContentId, type: MediaType): Promise<MetaDetail | null>;
   getStreams(id: ContentId, type: MediaType): Promise<PlayableSource[]>;
-  getSubtitles(id: ContentId, type: MediaType): Promise<SubtitleTrack[]>;
+  /** `file` is what is playing: some addons find better timed ones by it. */
+  getSubtitles(
+    id: ContentId,
+    type: MediaType,
+    file?: VideoFile,
+  ): Promise<SubtitleTrack[]>;
 }

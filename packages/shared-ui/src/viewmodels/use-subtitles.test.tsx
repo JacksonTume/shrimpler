@@ -21,12 +21,16 @@ describe("useSubtitles", () => {
       addons: { getSubtitles },
       metadata: { resolveStreamId: () => Promise.resolve("tt1:1:2") },
     };
-    const { result } = renderHook(() => useSubtitles("tmdb:9:1:2", "series"), {
-      wrapper: wrapper(core),
-    });
+    const { result } = renderHook(
+      () => useSubtitles("tmdb:9:1:2", "series", true, { filename: "a.mkv" }),
+      { wrapper: wrapper(core) },
+    );
     await waitFor(() => expect(result.current.tracks).toHaveLength(1));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getSubtitles).toHaveBeenCalledWith("tt1:1:2", "series");
+    expect(getSubtitles).toHaveBeenCalledOnce();
+    expect(getSubtitles).toHaveBeenCalledWith("tt1:1:2", "series", {
+      filename: "a.mkv",
+    });
   });
 
   it("stays empty when disabled or on failure", async () => {

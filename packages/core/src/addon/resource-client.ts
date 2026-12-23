@@ -10,6 +10,7 @@ import type {
   PlayableSource,
   PlaybackKind,
   SubtitleTrack,
+  VideoFile,
 } from "../types/sources";
 import { withTimeout } from "./timeout";
 
@@ -33,17 +34,26 @@ export function encodeExtra(extra: CatalogExtra): string {
   return parts.join("&");
 }
 
+/** The extra segment that tells a subtitles addon which file is playing. */
+function encodeVideoFile(file: VideoFile): string {
+  return (["videoHash", "videoSize", "filename"] as const)
+    .filter((name) => file[name] !== undefined)
+    .map((name) => `${name}=${encodeURIComponent(String(file[name]))}`)
+    .join("&");
+}
+
 /** The addon base URL is the manifest URL minus query/hash and last segment. */
 export function buildResourceUrl(
   manifestUrl: string,
   resource: string,
   type: MediaType,
   id: string,
-  extra?: CatalogExtra,
+  extra?: CatalogExtra | string,
 ): string {
   const withoutQuery = manifestUrl.replace(/[?#].*$/, "");
   const base = withoutQuery.slice(0, withoutQuery.lastIndexOf("/"));
-  const extraSegment = extra === undefined ? "" : encodeExtra(extra);
+  const extraSegment =
+    typeof extra === "string" ? extra : encodeExtra(extra ?? {});
   return (
     `${base}/${resource}/${encodeSegment(type)}/${encodeSegment(id)}` +
     (extraSegment === "" ? "" : `/${extraSegment}`) +
@@ -131,6 +141,8 @@ interface ProtocolStream {
     notWebReady?: boolean;
     bingeGroup?: string;
     filename?: unknown;
+    videoHash?: unknown;
+    videoSize?: unknown;
   };
   subtitles?: unknown;
 }
@@ -150,6 +162,12 @@ function parseSubtitleTracks(value: unknown): SubtitleTrack[] {
 function nonEmptyText(value: unknown): string | undefined {
   const text = typeof value === "string" ? value.trim() : "";
   return text === "" ? undefined : text;
+}
+
+function positiveNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : undefined;
 }
 
 /** The stream's short name, then its details, one per line. Addons split what
@@ -200,6 +218,8 @@ function toPlayableSource(
             notWebReady: stream.behaviorHints.notWebReady,
             bingeGroup: stream.behaviorHints.bingeGroup,
             filename: nonEmptyText(stream.behaviorHints.filename),
+            videoHash: nonEmptyText(stream.behaviorHints.videoHash),
+            videoSize: positiveNumber(stream.behaviorHints.videoSize),
           },
     subtitles: parseSubtitleTracks(stream.subtitles),
     source: addonId,
@@ -246,9 +266,19 @@ export async function fetchSubtitles(
   type: MediaType,
   id: ContentId,
   timeoutMs: number,
+  file: VideoFile = {},
 ): Promise<SubtitleTrack[]> {
-  const url = buildResourceUrl(manifestUrl, "subtitles", type, id);
-  const body = await getJson(http, url, timeoutMs);
+  const plainUrl = buildResourceUrl(manifestUrl, "subtitles", type, id);
+  const extra = encodeVideoFile(file);
+  const url = buildResourceUrl(manifestUrl, "subtitles", type, id, extra);
+  let body: unknown;
+  try {
+    body = await getJson(http, url, timeoutMs);
+  } catch (error) {
+    // Addons made of plain files only have the address without extras.
+    if (url === plainUrl || !(error instanceof HttpStatusError)) throw error;
+    body = await getJson(http, plainUrl, timeoutMs);
+  }
   const subtitles = isRecord(body) ? body["subtitles"] : undefined;
   return parseSubtitleTracks(subtitles);
 }

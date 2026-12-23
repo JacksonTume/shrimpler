@@ -9,7 +9,11 @@
 
 import type { ContentId, MediaType } from "../types/ids";
 import type { MetaDetail, MetaPreview } from "../types/meta";
-import type { PlayableSource, SubtitleTrack } from "../types/sources";
+import type {
+  PlayableSource,
+  SubtitleTrack,
+  VideoFile,
+} from "../types/sources";
 import type { AddonManifest } from "../types/addon";
 import type { CatalogExtra, CatalogGenre } from "../types/addon";
 
@@ -25,5 +29,9 @@ export interface InternalAddon {
   getCatalogGenres(type: MediaType, catalogId: string): Promise<CatalogGenre[]>;
   getMeta(id: ContentId, type: MediaType): Promise<MetaDetail | null>;
   getStreams(id: ContentId, type: MediaType): Promise<PlayableSource[]>;
-  getSubtitles(id: ContentId, type: MediaType): Promise<SubtitleTrack[]>;
+  getSubtitles(
+    id: ContentId,
+    type: MediaType,
+    file?: VideoFile,
+  ): Promise<SubtitleTrack[]>;
 }

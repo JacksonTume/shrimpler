@@ -543,6 +543,56 @@ describe("subtitles", () => {
   });
 });
 
+describe("subtitles for the file being played", () => {
+  const manifest = {
+    id: "org.subs",
+    version: "1.0.0",
+    name: "Subs",
+    resources: ["subtitles"],
+    types: ["movie"],
+  };
+  const PLAIN = "https://subs.example/subtitles/movie/tt1.json";
+  const FOR_FILE =
+    "https://subs.example/subtitles/movie/tt1/videoHash=8e245d9679d31e12&videoSize=700&filename=A%20Film%20%26%20more.mkv.json";
+  const file = {
+    filename: "A Film & more.mkv",
+    videoHash: "8e245d9679d31e12",
+    videoSize: 700,
+  };
+  const body = (id: string) => ({
+    subtitles: [{ id, lang: "en", url: `https://subs/${id}.srt` }],
+  });
+  async function ask(routes: Record<string, Route>, about?: typeof file) {
+    const { engine, http } = await engineWith({
+      "https://subs.example/manifest.json": { body: manifest },
+      ...routes,
+    });
+    await engine.install("https://subs.example/manifest.json");
+    http.calls.length = 0;
+    const tracks = await engine.getSubtitles("tt1", "movie", about);
+    return { ids: tracks.map(({ id }) => id), calls: http.calls };
+  }
+
+  it("tells the addon which file it is", async () => {
+    const routes = {
+      [FOR_FILE]: { body: body("exact") },
+      [PLAIN]: { body: body("any") },
+    };
+    expect(await ask(routes, file)).toEqual({
+      ids: ["exact"],
+      calls: [FOR_FILE],
+    });
+    expect((await ask(routes)).calls).toEqual([PLAIN]);
+  });
+
+  it("asks again without it when the addon has no such address", async () => {
+    expect(await ask({ [PLAIN]: { body: body("any") } }, file)).toEqual({
+      ids: ["any"],
+      calls: [FOR_FILE, PLAIN],
+    });
+  });
+});
+
 describe("onError hook", () => {
   it("a throwing observer never breaks the pipeline", async () => {
     const onError = vi.fn(() => {

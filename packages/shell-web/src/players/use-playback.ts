@@ -300,6 +300,7 @@ export function usePlayback({
     contentId,
     type,
     !isLive,
+    source.behaviorHints,
   );
   const files = useMemo(
     () =>

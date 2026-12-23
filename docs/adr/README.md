@@ -38,3 +38,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0031](ADR-0031-carry-on-with-the-same-source.md)     | The next episode carries on with the same source                     |
 | [ADR-0032](ADR-0032-skip-intros-with-introdb.md)          | Skipping intros and recaps with times from IntroDB                   |
 | [ADR-0033](ADR-0033-subtitle-look-and-languages.md)       | How subtitles look, second-choice languages, forced subtitles        |
+| [ADR-0034](ADR-0034-subtitles-for-the-file.md)            | Asking for subtitles that match the file, not syncing by sound       |

@@ -14,6 +14,7 @@ export type {
   EpisodeRef,
   PlaybackKind,
   PlayableSource,
+  VideoFile,
   SubtitleTrack,
   DrmConfig,
   AddonBehaviorHints,

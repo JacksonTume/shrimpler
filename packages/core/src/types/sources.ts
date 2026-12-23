@@ -4,6 +4,14 @@
 
 export type PlaybackKind = "vod" | "live";
 
+/** What a stream addon says about the file itself. Subtitle addons use it to
+ *  find subtitles timed for that very file. */
+export interface VideoFile {
+  filename?: string; // often the only place the codecs are named
+  videoHash?: string; // OpenSubtitles' hash
+  videoSize?: number; // bytes
+}
+
 export interface PlayableSource {
   id: string; // stable id for this candidate
   kind: PlaybackKind;
@@ -20,10 +28,9 @@ export interface PlayableSource {
   drm?: DrmConfig; // reserved; v1 = undefined
 
   subtitles?: SubtitleTrack[]; // addon-provided subtitle tracks
-  behaviorHints?: {
+  behaviorHints?: VideoFile & {
     notWebReady?: boolean; // codec/container unlikely to play in <video>
     bingeGroup?: string;
-    filename?: string; // often the only place the codecs are named
   };
 
   // ranking signals (populated by resolver/ranking layer)

@@ -16,7 +16,11 @@ import type {
 } from "../types/addon";
 import type { ContentId, MediaType } from "../types/ids";
 import type { MetaDetail, MetaPreview } from "../types/meta";
-import type { PlayableSource, SubtitleTrack } from "../types/sources";
+import type {
+  PlayableSource,
+  SubtitleTrack,
+  VideoFile,
+} from "../types/sources";
 import type { AddonManifest } from "../types/addon";
 import { rankStreams } from "../ranking/stream-rank";
 import type { AddonEngine } from "./engine";
@@ -131,7 +135,11 @@ interface AddonTarget {
   getCatalogGenres(type: MediaType, catalogId: string): Promise<CatalogGenre[]>;
   getMeta(id: ContentId, type: MediaType): Promise<MetaDetail | null>;
   getStreams(id: ContentId, type: MediaType): Promise<PlayableSource[]>;
-  getSubtitles(id: ContentId, type: MediaType): Promise<SubtitleTrack[]>;
+  getSubtitles(
+    id: ContentId,
+    type: MediaType,
+    file?: VideoFile,
+  ): Promise<SubtitleTrack[]>;
 }
 
 /**
@@ -189,8 +197,15 @@ export async function createAddonEngine(
         timeouts.streamMs,
         addon.manifest.id,
       ),
-    getSubtitles: (id, type) =>
-      fetchSubtitles(http, addon.manifestUrl, type, id, timeouts.subtitlesMs),
+    getSubtitles: (id, type, file) =>
+      fetchSubtitles(
+        http,
+        addon.manifestUrl,
+        type,
+        id,
+        timeouts.subtitlesMs,
+        file,
+      ),
   });
 
   /** Internal addon → target: fetchers delegate to its in-memory methods. */
@@ -203,7 +218,7 @@ export async function createAddonEngine(
       addon.getCatalogGenres(type, catalogId),
     getMeta: (id, type) => addon.getMeta(id, type),
     getStreams: (id, type) => addon.getStreams(id, type),
-    getSubtitles: (id, type) => addon.getSubtitles(id, type),
+    getSubtitles: (id, type, file) => addon.getSubtitles(id, type, file),
   });
 
   /**
@@ -503,13 +518,14 @@ export async function createAddonEngine(
     async getSubtitles(
       id: ContentId,
       type: MediaType,
+      file?: VideoFile,
     ): Promise<SubtitleTrack[]> {
       const targets = serving("subtitles", type, id);
       const perAddon = await fanOut(
         targets,
         "subtitles",
         timeouts.subtitlesMs,
-        (target) => target.getSubtitles(id, type),
+        (target) => target.getSubtitles(id, type, file),
         [] as SubtitleTrack[],
       );
       const seen = new Set<string>();
