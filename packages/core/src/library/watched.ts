@@ -75,15 +75,35 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
   const keyOf = (id: ContentId, type: MediaType): string =>
     `${KEY_PREFIX}${type}/${id}`;
 
-  const resolve = async ({
+  // Lookups under way, by type and id. Sharing one keeps the changes and reads
+  // of a title in the order they were asked for: they all wait for the same
+  // answer, then join the queue below in turn.
+  const lookups = new Map<string, Promise<ContentId>>();
+
+  function resolve({
     id,
     type,
-  }: Pick<WatchedTarget, "id" | "type">): Promise<ContentId> =>
-    (await resolveTitleId?.(id, type).catch(() => null)) ?? id;
+  }: Pick<WatchedTarget, "id" | "type">): Promise<ContentId> {
+    if (resolveTitleId === undefined) return Promise.resolve(id);
+    const key = `${type}/${id}`;
+    let lookup = lookups.get(key);
+    if (lookup === undefined) {
+      lookup = resolveTitleId(id, type)
+        .catch(() => null)
+        .then((resolved) => {
+          lookups.delete(key);
+          return resolved ?? id;
+        });
+      lookups.set(key, lookup);
+    }
+    return lookup;
+  }
 
   // Each change reads a record and writes it back, so they run one at a time.
   // Reads join the queue: a screen opened right after the player closes sees
-  // what the player just wrote.
+  // what the player just wrote. The id lookup may use the network, so it comes
+  // before the queue: a slow one holds up its own title only.
+  // The full list doesn't wait for a title still being looked up.
   let queue: Promise<unknown> = Promise.resolve();
   function enqueue<T>(task: () => Promise<T>): Promise<T> {
     const run = queue.then(task);
@@ -91,10 +111,20 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
     return run;
   }
 
+  async function enqueueFor<T>(
+    title: Pick<WatchedTarget, "id" | "type">,
+    task: (id: ContentId) => Promise<T>,
+  ): Promise<T> {
+    const id = await resolve(title);
+    return enqueue(() => task(id));
+  }
+
   /** The title's record, plus whatever was filed under its other id while the
    *  mapping between the two was unavailable. */
-  async function load(title: Pick<WatchedTarget, "id" | "type">) {
-    const id = await resolve(title);
+  async function load(
+    title: Pick<WatchedTarget, "id" | "type">,
+    id: ContentId,
+  ) {
     const record = await storage.get<WatchedTitle>(keyOf(id, title.type));
     const stray =
       id === title.id
@@ -105,7 +135,7 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
       const key = rebase(item, title.id, id);
       items[key] = Math.max(items[key] ?? 0, at);
     }
-    return { id, items, saved: record ?? stray };
+    return { items, saved: record ?? stray };
   }
 
   async function save(title: WatchedTitle, usedId: ContentId): Promise<void> {
@@ -121,16 +151,16 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
 
   return {
     ids: (title) =>
-      enqueue(async () => {
-        const { id, items } = await load(title);
+      enqueueFor(title, async (id) => {
+        const { items } = await load(title, id);
         const filed = Object.keys(items);
         const asOpened = filed.map((item) => rebase(item, id, title.id));
         return [...new Set([...asOpened, ...filed])];
       }),
 
     add: (title, ids, restamp) =>
-      enqueue(async () => {
-        const { id, items, saved } = await load(title);
+      enqueueFor(title, async (id) => {
+        const { items, saved } = await load(title, id);
         const at = now();
         for (const item of ids) {
           const key = rebase(item, title.id, id);
@@ -149,8 +179,8 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
       }),
 
     remove: (title, ids) =>
-      enqueue(async () => {
-        const { id, items, saved } = await load(title);
+      enqueueFor(title, async (id) => {
+        const { items, saved } = await load(title, id);
         if (saved === null) return;
         for (const item of ids) delete items[rebase(item, title.id, id)];
         await save({ ...saved, id, items }, title.id);

@@ -197,6 +197,15 @@ describe("Library watch history", () => {
     expect(await library.listWatched()).toEqual([]);
   });
 
+  it("ignores a short clip shown in place of the title", async () => {
+    const { library } = libraryWithClock();
+    await library.recordProgress(movie());
+    await library.recordProgress(movie({ positionSec: 20, durationSec: 40 }));
+    await library.recordProgress(movie({ positionSec: 40, durationSec: 40 }));
+    expect(await library.listWatched()).toEqual([]);
+    expect(await library.getEntry("tt1")).toMatchObject({ positionSec: 600 });
+  });
+
   it("keeps a watched mark when the title is started again", async () => {
     const { library } = libraryWithClock();
     await library.recordProgress(movie({ positionSec: 5800 }));
@@ -296,6 +305,58 @@ describe("Library watch history", () => {
       expect(await library.listContinueWatching()).toHaveLength(1);
       await library.setWatched(show, ["tt9:1:1"], true);
       expect(await library.listContinueWatching()).toEqual([]);
+    });
+
+    it("clears it when the episode is finished under the other id", async () => {
+      const { library } = libraryWithIds();
+      await library.recordProgress(
+        episode("tmdb:7:1:1", { titleId: "tmdb:7" }),
+      );
+      await library.recordProgress(
+        episode("tt9:1:1", { titleId: "tt9", positionSec: 2900 }),
+      );
+      expect(await library.listContinueWatching()).toEqual([]);
+    });
+
+    it("keeps a new resume point made while the ids are looked up", async () => {
+      let answer = (_id: string): void => {};
+      const slow = new Promise<string>((resolve) => (answer = resolve));
+      let tick = 0;
+      const library = createLibrary({
+        storage: memoryStorage(),
+        now: () => ++tick,
+        resolveTitleId: () => slow,
+      });
+      const first = episode("tmdb:7:1:1", { titleId: "tmdb:7" });
+      await library.recordProgress(first);
+      const finish = library.recordProgress({ ...first, positionSec: 2900 });
+      await Promise.resolve();
+      await library.recordProgress({ ...first, positionSec: 60 }); // again
+      answer("tt9");
+      await finish;
+      expect(await library.getEntry("tmdb:7")).toMatchObject({
+        positionSec: 60,
+      });
+    });
+
+    it("lets other titles through while one is being looked up", async () => {
+      let answer = (_id: string): void => {};
+      const slow = new Promise<string>((resolve) => (answer = resolve));
+      const library = createLibrary({
+        storage: memoryStorage(),
+        now: () => 1,
+        resolveTitleId: (id) => (id === "tmdb:7" ? slow : Promise.resolve(id)),
+      });
+      const mark = library.setWatched(viaTmdb, ["tmdb:7:1:1"], true);
+      const read = library.getWatchedIds("tmdb:7", "series");
+
+      await library.setWatched({ id: "tt1", type: "movie" }, ["tt1"], true);
+      expect((await library.listWatched()).map((t) => t.id)).toEqual(["tt1"]);
+
+      answer("tt9");
+      await mark;
+      // Asked for after the mark, so it includes it.
+      expect(await read).toEqual(["tmdb:7:1:1", "tt9:1:1"]);
     });
 
     it("keeps a movie and a show with the same TMDB number apart", async () => {
