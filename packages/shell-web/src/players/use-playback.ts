@@ -28,6 +28,7 @@ import {
   readVolume,
   rememberAudio,
   rememberSubtitles,
+  rememberSubtitlesOn,
   writeSubtitleLook,
   writeVolume,
 } from "./player-prefs";
@@ -68,6 +69,8 @@ export interface Playback {
   subtitleDelay: number | null;
   /** How subtitles are drawn; remembered. */
   subtitleLook: SubtitleLook;
+  /** Where the subtitles showing now are: only addon files can be moved. */
+  subtitlePosition: SubtitleLook["position"];
   /** Addons are still being asked for subtitles. */
   subtitlesLoading: boolean;
   /** The last subtitle pick could not be loaded. */
@@ -81,7 +84,9 @@ export interface Playback {
   seek(sec: number): void;
   setVolume(volume: number, muted?: boolean): void;
   setRate(rate: number): void;
-  pickSubtitle(track: TrackInfo | null): void;
+  /** Null turns them off. `isChoice` is false for turning them back on, which
+   *  says nothing new about the language. */
+  pickSubtitle(track: TrackInfo | null, isChoice?: boolean): void;
   pickAudio(track: TrackInfo): void;
   setSubtitleDelay(sec: number): void;
   setSubtitleLook(look: SubtitleLook): void;
@@ -90,13 +95,6 @@ export interface Playback {
   /** Load the source again, from where it stopped. */
   retry(): void;
 }
-
-/** Lines from the bottom (negative) or the top; null is the browser's choice. */
-const SUBTITLE_LINES: Record<SubtitleLook["position"], number | null> = {
-  bottom: null,
-  higher: -5,
-  top: 0,
-};
 
 /** Only addon files (listed with this prefix or "sub:") can be time-shifted. */
 const isFile = (id: string): boolean => /^(addon|sub):/.test(id);
@@ -129,6 +127,8 @@ export function usePlayback({
   const [subtitleTracks, setSubtitleTracks] = useState<TrackInfo[]>([]);
   const [audioTracks, setAudioTracks] = useState<TrackInfo[]>([]);
   const [activeSubtitle, setActiveSubtitle] = useState<string | null>(null);
+  /** The file has listed its own tracks. */
+  const [hasFileTracks, setHasFileTracks] = useState(false);
   const [activeAudio, setActiveAudio] = useState<string | undefined>();
   const [delays, setDelays] = useState<Record<string, number>>({});
   const [subtitleLook, setLook] = useState(readSubtitleLook);
@@ -178,6 +178,7 @@ export function usePlayback({
     heldRef.current = false;
     subtitlesSettled.current = false;
     audioSettled.current = false;
+    setHasFileTracks(false);
     setStatus("loading");
     setDuration(0);
     setBuffered(0);
@@ -190,6 +191,9 @@ export function usePlayback({
       setSilenced(element.muted && !wantsMuted.current);
     };
     element.addEventListener("volumechange", onVolume);
+    // After the player's own listener, which lists the tracks.
+    const onMetadata = (): void => setHasFileTracks(true);
+    element.addEventListener("loadedmetadata", onMetadata);
 
     const track = (p: Partial<PlayerState>): void => {
       if (p.positionSec !== undefined) {
@@ -267,6 +271,7 @@ export function usePlayback({
       disposed = true;
       for (const dispose of unsubscribe) dispose();
       element.removeEventListener("volumechange", onVolume);
+      element.removeEventListener("loadedmetadata", onMetadata);
       save();
       player.destroy();
       // Take the element out too, or a remount (StrictMode, a new source)
@@ -317,7 +322,7 @@ export function usePlayback({
 
   const { position } = subtitleLook;
   useEffect(() => {
-    playerRef.current?.setSubtitleLine(SUBTITLE_LINES[position]);
+    playerRef.current?.setSubtitlePosition(position);
   }, [position, source, attempt]);
   const setSubtitleLook = useCallback((look: SubtitleLook) => {
     setLook(look);
@@ -328,14 +333,21 @@ export function usePlayback({
   useEffect(() => {
     if (audioSettled.current || audioTracks.length < 2) return;
     audioSettled.current = true;
-    const found = findPreferredTrack(audioTracks, readAudioLanguages());
-    if (found !== null && found.track.id !== activeAudio) {
+    const languages = readAudioLanguages();
+    const found = findPreferredTrack(audioTracks, languages);
+    const active = audioTracks.find(({ id }) => id === activeAudio);
+    // Already right: another one in that language may be a commentary.
+    if (
+      found !== null &&
+      languages[found.choice] !== languageCode(active?.lang ?? "")
+    ) {
       playerRef.current?.selectAudioTrack(found.track.id);
     }
   }, [audioTracks, activeAudio]);
 
   // Turn subtitles on by themselves in the language used last time, or the one
-  // before that once it is clear that there are none in the first.
+  // before that once it is clear that neither the file nor the addons have the
+  // first.
   useEffect(() => {
     if (subtitlesSettled.current) return;
     if (restoreSubtitle.current !== null) {
@@ -354,28 +366,31 @@ export function usePlayback({
     if (
       found === null ||
       !subtitleTracks.some(({ id }) => id === found.track.id) ||
-      (found.choice > 0 && subtitlesLoading)
+      (found.choice > 0 && (subtitlesLoading || !hasFileTracks))
     ) {
       return;
     }
     subtitlesSettled.current = true;
     playerRef.current?.selectSubtitle(found.track.id);
-  }, [subtitleTracks, files, subtitlesLoading]);
+  }, [subtitleTracks, files, subtitlesLoading, hasFileTracks]);
 
-  const pickSubtitle = useCallback((track: TrackInfo | null) => {
-    subtitlesSettled.current = true;
-    restoreSubtitle.current = null;
-    setSubtitleFailed(false);
-    playerRef.current?.selectSubtitle(track?.id ?? null);
-    rememberSubtitles(
-      track === null ? null : languageCode(track.lang ?? track.label),
-    );
-  }, []);
+  const pickSubtitle = useCallback(
+    (track: TrackInfo | null, isChoice = true) => {
+      subtitlesSettled.current = true;
+      restoreSubtitle.current = null;
+      setSubtitleFailed(false);
+      playerRef.current?.selectSubtitle(track?.id ?? null);
+      if (track === null || !isChoice) rememberSubtitlesOn(track !== null);
+      else rememberSubtitles(languageCode(track.lang ?? track.label));
+    },
+    [],
+  );
 
   const pickAudio = useCallback((track: TrackInfo) => {
     audioSettled.current = true;
     playerRef.current?.selectAudioTrack(track.id);
-    rememberAudio(languageCode(track.lang ?? track.label));
+    // "Audio 2" says nothing about the next file.
+    if (track.lang !== undefined) rememberAudio(languageCode(track.lang));
   }, []);
 
   const setSubtitleDelay = useCallback(
@@ -469,6 +484,8 @@ export function usePlayback({
         ? (delays[activeSubtitle] ?? 0)
         : null,
     subtitleLook,
+    subtitlePosition:
+      activeSubtitle !== null && isFile(activeSubtitle) ? position : "bottom",
     subtitlesLoading,
     subtitleFailed,
     resumedAt,

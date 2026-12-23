@@ -341,13 +341,10 @@ export function PlaybackScreen({
   );
 
   const closeMenu = useCallback(() => {
-    if (menu === "look") {
-      setMenu("tracks");
-      return;
-    }
     if (menu !== null) {
+      const button = MENU_BUTTON_KEY[menu === "look" ? "tracks" : menu];
       // A mouse leaves no focus behind: the arrow keys go back to skipping.
-      void setFocus(input === "keys" ? MENU_BUTTON_KEY[menu] : homeFocusKey);
+      void setFocus(input === "keys" ? button : homeFocusKey);
     }
     setMenu(null);
   }, [menu, input, homeFocusKey]);
@@ -376,7 +373,7 @@ export function PlaybackScreen({
     // The preferred ones lead, if there are any.
     const group = groups[0];
     if (group !== undefined && preferred.includes(group.code)) {
-      pickSubtitle(group.tracks[0]!);
+      pickSubtitle(group.tracks[0]!, false);
       showFlash("subtitles", group.name);
     } else {
       setMenu("tracks"); // no language known yet: let them choose
@@ -391,7 +388,13 @@ export function PlaybackScreen({
   ]);
 
   // Back closes an open menu before it leaves the player.
-  useBackHandler(menu !== null ? closeMenu : goBack);
+  useBackHandler(
+    menu === "look"
+      ? () => setMenu("tracks")
+      : menu !== null
+        ? closeMenu
+        : goBack,
+  );
 
   // ---- Focus -------------------------------------------------------------
 
@@ -641,7 +644,7 @@ export function PlaybackScreen({
         data-input={input}
         data-subtitle-size={playback.subtitleLook.size}
         data-subtitle-colour={playback.subtitleLook.colour}
-        data-subtitle-position={playback.subtitleLook.position}
+        data-subtitle-position={playback.subtitlePosition}
         onPointerMove={onPointerMove}
         onPointerDownCapture={(event) => {
           pointerType.current = event.pointerType;

@@ -216,14 +216,14 @@ a {
 .reef-player[data-controls="true"] video::-webkit-media-text-track-container {
   transform: translateY(-7.5rem);
 }
-/* At the top, they make room for the title instead. */
+/* Subtitles at the top make room for the title instead. */
 .reef-player[data-subtitle-position="top"]
   video::-webkit-media-text-track-container {
-  transform: translateY(1rem);
+  transform: none;
 }
 .reef-player[data-subtitle-position="top"][data-controls="true"]
   video::-webkit-media-text-track-container {
-  transform: translateY(5rem);
+  transform: translateY(4rem);
 }
 /* How subtitles look (ADR-0033). Plain white, yellow and grey rather than the
  * palette: what counts is that they are easy to read over any picture. */

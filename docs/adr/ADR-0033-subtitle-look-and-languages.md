@@ -19,7 +19,9 @@ and the language of the sound wasn't remembered at all.
    cues' `line`, unless the file already places a cue, for example next to a sign.
 3. **The last two languages picked are the first and second choice**, for subtitles
    and for sound alike. There is nothing to set up. The second one is used only
-   once the add-ons have answered and have nothing in the first.
+   once the file and the add-ons are known to have nothing in the first. Turning
+   subtitles off and on again doesn't change the order, and a sound track that
+   names no language isn't remembered.
 4. **Forced subtitles show by themselves when subtitles are off**, in the language
    of the sound. They are what is needed to follow a scene in another language,
    so they aren't in the menu.
@@ -27,7 +29,8 @@ and the language of the sound wasn't remembered at all.
 ## Consequences
 
 - Subtitles inside the media file keep their position: their cues arrive while it
-  plays.
+  plays. So do cues that an add-on file places itself. With "Top", those at the
+  bottom are behind the controls while these show.
 - Only Safari tells which tracks are forced. The add-on protocol has no field for
   it, so elsewhere nothing changes.
 - Picking a language once, to try it, makes it the first choice, as before.

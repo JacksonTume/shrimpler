@@ -38,6 +38,19 @@ export interface ExternalSubtitle {
   url: string;
 }
 
+export type SubtitlePosition = "bottom" | "higher" | "top";
+
+/** Shares of the picture, not numbers of lines: those grow with the text, and
+ *  "higher" with large text would end up in the middle. */
+const CUE_PLACES: Record<
+  SubtitlePosition,
+  { line: number | "auto"; snapToLines: boolean }
+> = {
+  bottom: { line: "auto", snapToLines: true },
+  higher: { line: 62, snapToLines: false },
+  top: { line: 3, snapToLines: false },
+};
+
 interface ExternalEntry {
   info: ExternalSubtitle;
   /** The TextTrack once its <track> is attached; undefined until picked. */
@@ -352,7 +365,7 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
         // Cues exist only once the file is parsed; adjust them then.
         el.addEventListener("load", () => {
           this.applyDelay(entry);
-          this.applyLine(entry);
+          this.applyPosition(entry);
         });
         el.src = url;
         this.video.appendChild(el);
@@ -409,31 +422,30 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
     return true;
   }
 
-  private subtitleLine: number | null = null;
+  private subtitlePosition: SubtitlePosition = "bottom";
+  /** Cues that `applyPosition` has moved, and may move again. */
+  private readonly placed = new WeakSet<TextTrackCue>();
 
-  private applyLine({ track }: ExternalEntry): void {
-    const line = this.subtitleLine;
+  private applyPosition({ track }: ExternalEntry): void {
+    const { line, snapToLines } = CUE_PLACES[this.subtitlePosition];
     for (const cue of Array.from(track?.cues ?? []) as VTTCue[]) {
       // Leave cues that their author put somewhere, e.g. over a sign.
       if (!this.placed.has(cue)) {
-        if (cue.line !== "auto" || line === null) continue;
+        if (cue.line !== "auto" || line === "auto") continue;
         this.placed.add(cue);
       }
-      cue.line = line ?? "auto";
+      cue.snapToLines = snapToLines;
+      cue.line = line;
     }
   }
 
-  /** Cues that `applyLine` has moved, and may move again. */
-  private readonly placed = new WeakSet<TextTrackCue>();
-
   /**
-   * Put addon subtitles on a line of the picture: from the top (0, 1, …), from
-   * the bottom (-1, -2, …), or where the browser would (null). Tracks inside the
-   * media file stay where they are, as their cues arrive while it plays.
+   * Where addon subtitles go. Tracks inside the media file stay where they are,
+   * as their cues arrive while it plays.
    */
-  setSubtitleLine(line: number | null): void {
-    this.subtitleLine = line;
-    for (const entry of this.external.values()) this.applyLine(entry);
+  setSubtitlePosition(position: SubtitlePosition): void {
+    this.subtitlePosition = position;
+    for (const entry of this.external.values()) this.applyPosition(entry);
   }
 
   private emit(event: PlayerEventName, payload: PlayerEventPayload = {}): void {
@@ -628,6 +640,8 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
           this.state.activeSubtitleTrackId === trackId
         ) {
           track.mode = "showing";
+          // A track that is off has no cues, so it missed any change.
+          this.applyPosition(entry);
         }
       });
       return;

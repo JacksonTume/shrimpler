@@ -73,13 +73,15 @@ export function readSubtitlePreference(): SubtitlePreference {
   };
 }
 
-/** A language was picked, or subtitles were turned off (null). */
-export function rememberSubtitles(code: string | null): void {
+/** A language was picked. */
+export function rememberSubtitles(code: string): void {
   const { languages } = readSubtitlePreference();
-  write(SUBTITLES_KEY, {
-    languages: code === null ? languages : withLanguage(languages, code),
-    on: code !== null,
-  });
+  write(SUBTITLES_KEY, { languages: withLanguage(languages, code), on: true });
+}
+
+/** Subtitles were turned off, or back on. The languages stay as they were. */
+export function rememberSubtitlesOn(on: boolean): void {
+  write(SUBTITLES_KEY, { languages: readSubtitlePreference().languages, on });
 }
 
 export function readAudioLanguages(): string[] {
