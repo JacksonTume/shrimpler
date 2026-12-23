@@ -235,7 +235,7 @@ export function LibraryScreen({
               onPress={() =>
                 onNavigate({
                   screen: "detail",
-                  id: title.id,
+                  id: title.resumeId ?? title.id,
                   type: title.type,
                   back: { screen: "library", view },
                 })

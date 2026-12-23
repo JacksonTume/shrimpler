@@ -50,6 +50,9 @@ export interface LibraryTitle extends SavedTitle {
   watchedCount: number;
   /** 0..1 through the movie or episode that can be resumed, if any. */
   progress?: number;
+  /** The id to open it with to resume: a resume point belongs to the id the
+   *  title was played under, which may be its other one (ADR-0024). */
+  resumeId?: ContentId;
   /** When any of it was last played or marked as watched (epoch ms). */
   lastWatchedAt?: number;
 }
@@ -182,16 +185,17 @@ export function createLibrary(deps: LibraryDeps): Library {
   }
 
   async function listSaved(): Promise<LibraryTitle[]> {
-    const [titles, history, entries] = await Promise.all([
+    const [titles, storedHistory, entries] = await Promise.all([
       saved.list(),
       watched.list(),
       listContinueWatching(),
     ]);
     const refOf = ({ id, type }: TitleRef) => `${type}/${id}`;
-    // Both at once, so that they wait for slow lookups together. Continue
+    // All at once, so that they wait for slow lookups together. Continue
     // watching goes by the id a title was opened with, which may be the other one.
-    const [filedIds, entryIds] = await Promise.all([
+    const [filedIds, historyIds, entryIds] = await Promise.all([
       Promise.all(titles.map(filedIdSoon)),
+      Promise.all(titles.length > 0 ? storedHistory.map(filedIdSoon) : []),
       Promise.all(titles.length > 0 ? entries.map(filedIdSoon) : []),
     ]);
     // A title saved while its ids couldn't be matched is still stored under the
@@ -207,6 +211,14 @@ export function createLibrary(deps: LibraryDeps): Library {
         saved.refile(title, id).catch(() => undefined); // tried again next time
       }
     });
+    // The same goes for the history. It has to be moved before a title is opened
+    // by its new id, or its marks would seem to be gone.
+    const strays = storedHistory.flatMap((title, i) => {
+      const id = historyIds[i] ?? title.id;
+      return id === title.id ? [] : [watched.refile(title, id)];
+    });
+    await Promise.allSettled(strays);
+    const history = strays.length > 0 ? await watched.list() : storedHistory;
     const watchedByRef = new Map(history.map((title) => [refOf(title), title]));
     const progressByRef = new Map<string, ProgressEntry>();
     // The list has the latest first, which is the one to keep.
@@ -231,6 +243,7 @@ export function createLibrary(deps: LibraryDeps): Library {
             : entry.durationSec > 0
               ? Math.min(1, entry.positionSec / entry.durationSec)
               : 0,
+        resumeId: entry?.id,
         lastWatchedAt: last > 0 ? last : undefined,
       };
     });

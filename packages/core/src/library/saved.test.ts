@@ -103,7 +103,9 @@ describe("saved titles", () => {
         positionSec: 1500,
         durationSec: 3000,
       });
-      expect(await library.listSaved()).toMatchObject([{ progress: 0.5 }]);
+      expect(await library.listSaved()).toMatchObject([
+        { id: "tt9", progress: 0.5, resumeId: "tmdb:7" },
+      ]);
     });
 
     it("is in the library before the ids are matched", async () => {
@@ -157,6 +159,39 @@ describe("saved titles", () => {
       await Promise.all(changes);
       expect(await library.listSaved()).toHaveLength(count);
       expect(await library.isSaved("tmdb:7", "series")).toBe(count === 1);
+    });
+
+    it.each([true, false])(
+      "lets a later change by the other id win (saved: %s)",
+      async (last) => {
+        let answer = (_id: string): void => {};
+        const slow = new Promise<string>((resolve) => (answer = resolve));
+        const library = setup((id) =>
+          id === "tmdb:7" ? slow : Promise.resolve(id),
+        );
+        const first = library.setSaved(showViaTmdb, !last);
+        await library.setSaved(show, last);
+        answer("tt9");
+        await first;
+        expect(await library.listSaved()).toHaveLength(last ? 1 : 0);
+      },
+    );
+
+    it("keeps marks made while the ids couldn't be matched", async () => {
+      const lookup = { online: false };
+      const library = setup((id) =>
+        Promise.resolve(!lookup.online ? null : id.replace(/^tmdb:7/, "tt9")),
+      );
+      await library.setSaved(showViaTmdb, true);
+      await library.setWatched(showViaTmdb, ["tmdb:7:1:1"], true);
+      expect(await library.listSaved()).toMatchObject([
+        { id: "tmdb:7", watchedCount: 1 },
+      ]);
+      lookup.online = true;
+      expect(await library.listSaved()).toMatchObject([
+        { id: "tt9", watchedCount: 1 },
+      ]);
+      expect(await library.getWatchedIds("tt9", "series")).toEqual(["tt9:1:1"]);
     });
 
     it("doesn't wait long for a lookup that isn't answered", async () => {

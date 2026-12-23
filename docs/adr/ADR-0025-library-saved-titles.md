@@ -25,10 +25,12 @@ The parity plan asks for a library and a watchlist.
 4. **Filed under one id**, as in ADR-0024. A title is stored under the id at
    hand first and moved once the ids are matched, so it is in the library at
    once even when that lookup is slow.
-5. **"Started or watched" is one filter.** Whether a whole show is watched isn't
+5. **A title in progress opens by the id it was played under**, because its resume
+   point belongs to that id.
+6. **"Started or watched" is one filter.** Whether a whole show is watched isn't
    stored (ADR-0024), so shows can't be split into "in progress" and "watched"
    without loading every episode list.
-6. **The filters are in the address** (`#/library/<type>/<status>/<query>`), so
+7. **The filters are in the address** (`#/library/<type>/<status>/<query>`), so
    coming back from a title restores them. The sort order is a preference and is
    stored.
 
@@ -38,7 +40,7 @@ The parity plan asks for a library and a watchlist.
   the title again.
 - A title saved while its ids couldn't be matched stays under the id it was
   opened with, and can appear twice, until the library is opened with the lookup
-  working again: that moves it.
+  working again: that moves it, and any watch history stored the same way.
 - Showing the library, or whether a title is saved, waits up to a second for ids
   to be matched. Past that the list lacks progress made under a title's other id,
   and a title saved under its other id looks unsaved; saving it again is harmless.

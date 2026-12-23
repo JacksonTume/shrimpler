@@ -58,11 +58,16 @@ export function createSavedStore(deps: SavedStoreDeps): SavedStore {
   // or an earlier removal could undo a later save.
   const lastChange = new Map<string, number>();
   let changes = 0;
-  function startChange(id: ContentId, type: MediaType): () => boolean {
+  function startChange(id: ContentId, type: MediaType) {
     const key = keyOf(id, type);
     const change = ++changes;
     lastChange.set(key, change);
-    return () => lastChange.get(key) === change;
+    return {
+      isLast: () => lastChange.get(key) === change,
+      /** Whether the title was changed by its other id since. */
+      changedSince: (filed: ContentId) =>
+        (lastChange.get(keyOf(filed, type)) ?? 0) > change,
+    };
   }
 
   async function move({ id, type }: TitleRef, filed: ContentId): Promise<void> {
@@ -85,7 +90,7 @@ export function createSavedStore(deps: SavedStoreDeps): SavedStore {
     },
 
     async add({ id, type, name, poster, year }) {
-      const isLast = startChange(id, type);
+      const change = startChange(id, type);
       await enqueue(async () => {
         const addedAt = (await read(id, type))?.addedAt ?? now();
         const title: SavedTitle = { id, type, name, poster, year, addedAt };
@@ -94,17 +99,24 @@ export function createSavedStore(deps: SavedStoreDeps): SavedStore {
       const filed = await filedId({ id, type });
       if (filed === id) return;
       await enqueue(async () => {
-        if (isLast()) await move({ id, type }, filed);
+        if (!change.isLast()) return;
+        if (change.changedSince(filed) && (await read(filed, type)) === null) {
+          await storage.delete(keyOf(id, type)); // removed by its other id
+        } else {
+          await move({ id, type }, filed);
+        }
       });
     },
 
     async remove({ id, type }) {
-      const isLast = startChange(id, type);
+      const change = startChange(id, type);
       await enqueue(() => storage.delete(keyOf(id, type)));
       const filed = await filedId({ id, type });
       if (filed === id) return;
       await enqueue(async () => {
-        if (isLast()) await storage.delete(keyOf(filed, type));
+        if (change.isLast() && !change.changedSince(filed)) {
+          await storage.delete(keyOf(filed, type));
+        }
       });
     },
 

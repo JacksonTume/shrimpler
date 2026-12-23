@@ -124,6 +124,29 @@ describe("LibraryScreen", () => {
     );
   });
 
+  it("opens a title by the id it can be resumed with", async () => {
+    const storage = memoryStorage();
+    const library = createLibrary({
+      storage,
+      resolveTitleId: (id) => Promise.resolve(id === "tmdb:7" ? "tt1" : id),
+    });
+    const film = { id: "tmdb:7", type: "movie", name: "Beta" };
+    await library.setSaved(film, true);
+    await library.recordProgress({
+      ...film,
+      positionSec: 300,
+      durationSec: 3000,
+    });
+    const onLeave = renderLibrary({
+      library,
+      adapters: { storage },
+    } as unknown as Core);
+    fireEvent.click(await screen.findByRole("button", { name: "Beta" }));
+    expect(onLeave).toHaveBeenCalledWith(
+      expect.objectContaining({ screen: "detail", id: "tmdb:7" }),
+    );
+  });
+
   it("remembers the sort order", async () => {
     const core = await filledCore();
     renderLibrary(core);

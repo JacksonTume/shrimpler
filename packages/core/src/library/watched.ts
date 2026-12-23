@@ -53,6 +53,11 @@ export interface WatchedStore {
     title: Pick<WatchedTarget, "id" | "type">,
     item: ContentId,
   ): Promise<ContentId>;
+  /** Move what is stored under the id at hand to the id it is filed under. */
+  refile(
+    title: Pick<WatchedTarget, "id" | "type">,
+    filed: ContentId,
+  ): Promise<void>;
   /** Every title with something watched, most recent first. */
   list(): Promise<WatchedTitle[]>;
 }
@@ -184,6 +189,14 @@ export function createWatchedStore(deps: WatchedStoreDeps): WatchedStore {
 
     filedId: async (title, item) =>
       rebase(item, title.id, await resolve(title)),
+
+    refile: (title, filed) =>
+      enqueue(async () => {
+        const { items, saved } = await load(title, filed);
+        if (saved !== null) {
+          await save({ ...saved, id: filed, items }, title.id);
+        }
+      }),
 
     list: () =>
       enqueue(async () => {
