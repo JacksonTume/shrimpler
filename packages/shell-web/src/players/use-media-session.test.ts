@@ -47,8 +47,9 @@ beforeEach(() => {
     "MediaMetadata",
     class {
       title: string;
-      constructor(init: { title: string }) {
-        this.title = init.title;
+      constructor({ title, artwork = [] }: MediaMetadataInit) {
+        for (const { src } of artwork) new URL(src); // throws, as browsers do
+        this.title = title ?? "";
       }
     },
   );
@@ -77,6 +78,13 @@ describe("useMediaSession", () => {
     unmount();
     expect([session.metadata, session.playbackState]).toEqual([null, "none"]);
     expect(handlers.size).toBe(0);
+  });
+
+  it("goes without a poster that has no valid address", () => {
+    renderHook(useMediaSession, {
+      initialProps: target({ poster: "https://" }),
+    });
+    expect(session.metadata?.title).toBe("A Show · S1E1");
   });
 
   it("does what the keys ask, with what is current", () => {

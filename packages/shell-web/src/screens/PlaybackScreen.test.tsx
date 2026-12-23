@@ -891,6 +891,38 @@ describe("PlaybackScreen controls", () => {
     );
   });
 
+  it("does what the system's media keys ask, and no more", () => {
+    const handlers = new Map<string, () => void>();
+    Object.defineProperty(navigator, "mediaSession", {
+      configurable: true,
+      value: {
+        setActionHandler: (action: string, handler: () => void) =>
+          handlers.set(action, handler),
+      },
+    });
+    try {
+      const core = fakeCore();
+      const { video, play, pause } = playableVideo(core, { screen: "home" });
+      act(() => {
+        video.dispatchEvent(new Event("playing"));
+        video.currentTime = 920; // the credits, below the watched threshold
+        video.dispatchEvent(new Event("timeupdate"));
+      });
+      play.mockClear();
+      act(() => handlers.get("play")!());
+      expect([play, pause].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+      act(() => handlers.get("pause")!());
+      expect(pause).toHaveBeenCalledOnce();
+      act(() => handlers.get("nexttrack")!());
+      cleanup();
+      expect(core.library.recordProgress).toHaveBeenLastCalledWith(
+        expect.objectContaining({ positionSec: 1000 }),
+      );
+    } finally {
+      Reflect.deleteProperty(navigator, "mediaSession");
+    }
+  });
+
   it("does not when Next is taken earlier", () => {
     const core = fakeCore();
     const { video } = playableVideo(core, { screen: "home" });

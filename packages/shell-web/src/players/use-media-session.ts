@@ -35,6 +35,17 @@ function setHandler(
   }
 }
 
+function describe(title: string, poster: string | undefined): MediaMetadata {
+  if (poster !== undefined) {
+    try {
+      return new MediaMetadata({ title, artwork: [{ src: poster }] });
+    } catch {
+      // Not an address a browser accepts; add-ons send all sorts.
+    }
+  }
+  return new MediaMetadata({ title });
+}
+
 export function useMediaSession(target: MediaSessionTarget): void {
   const isSupported = "mediaSession" in navigator;
   const latest = useRef(target);
@@ -47,10 +58,7 @@ export function useMediaSession(target: MediaSessionTarget): void {
   useEffect(() => {
     if (!isSupported || typeof MediaMetadata === "undefined") return undefined;
     const { mediaSession } = navigator;
-    mediaSession.metadata = new MediaMetadata({
-      title: title ?? "",
-      artwork: poster === undefined ? [] : [{ src: poster }],
-    });
+    mediaSession.metadata = describe(title ?? "", poster);
     return () => {
       mediaSession.metadata = null;
     };

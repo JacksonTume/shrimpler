@@ -326,11 +326,14 @@ export function PlaybackScreen({
     video?.webkitEnterFullscreen?.();
   }, [playback.containerRef]);
 
-  const { canCrop, toggleCrop: flipCrop, togglePip } = picture;
+  const { canCrop, toggleCrop: flipCrop, isPip, togglePip: flipPip } = picture;
   const toggleCrop = useCallback(() => {
-    if (!canCrop) return;
+    if (showCard || !canCrop) return;
     showFlash("crop", flipCrop() ? labels.cropOn : labels.cropOff);
-  }, [canCrop, flipCrop, showFlash]);
+  }, [showCard, canCrop, flipCrop, showFlash]);
+  const togglePip = useCallback(() => {
+    if (!showCard || isPip) flipPip(); // nothing to show but the end, or no video
+  }, [showCard, isPip, flipPip]);
 
   const goBack = useCallback(() => {
     leaveFullscreen();
@@ -1073,7 +1076,7 @@ export function PlaybackScreen({
                   onPress={toggleCrop}
                 />
               )}
-              {!isEnded && picture.canPip && (
+              {(!isEnded || isPip) && picture.canPip && (
                 <ControlButton
                   icon="pip"
                   label={
