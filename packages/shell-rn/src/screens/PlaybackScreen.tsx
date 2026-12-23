@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { labels, useWatchProgress } from "@shrimpler/shared-ui";
+import { labels, sourceText, useWatchProgress } from "@shrimpler/shared-ui";
 import type {
   ContentId,
   MediaType,
@@ -198,11 +198,9 @@ export function PlaybackScreen({
         <Button variant="ghost" size="sm" onPress={onBack}>
           {`‹ ${labels.back}`}
         </Button>
-        {source.title !== undefined && (
-          <Text style={styles.title} numberOfLines={1}>
-            {source.title}
-          </Text>
-        )}
+        <Text style={styles.title} numberOfLines={1}>
+          {title ?? sourceText(source).title}
+        </Text>
         {isLive && <Badge tone="live">{labels.live}</Badge>}
       </View>
 

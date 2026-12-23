@@ -119,6 +119,32 @@ describe("StreamService.getRankedStreams", () => {
     expect(ranked[0]?.cached).toBe(true);
   });
 
+  it("ranks and flags by the formats the shell can play", async () => {
+    const silent = source({ id: "dts", title: "2160p DTS" });
+    const playable = source({ id: "aac", title: "720p AAC" });
+    const deps = {
+      addons: { getStreams: () => Promise.resolve([silent, playable]) },
+      metadata: { resolveStreamId: () => Promise.resolve("tt1") },
+    };
+    const limited = createStreamService({
+      ...deps,
+      canPlayCodec: (codec) => codec !== "dts",
+    });
+    expect(await limited.getRankedStreams("tt1", "movie")).toEqual([
+      playable,
+      silent,
+    ]);
+    expect(limited.playbackIssue(silent)).toBe("audio");
+    expect(limited.playbackIssue(playable)).toBeNull();
+
+    const unlimited = createStreamService(deps);
+    expect(await unlimited.getRankedStreams("tt1", "movie")).toEqual([
+      silent,
+      playable,
+    ]);
+    expect(unlimited.playbackIssue(silent)).toBeNull();
+  });
+
   it("survives a checkCached failure and still returns the ranked list", async () => {
     const getStreams = vi.fn(() =>
       Promise.resolve([source({ id: "a", title: "1080p", infoHash: "h1" })]),

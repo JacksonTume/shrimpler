@@ -40,19 +40,46 @@ const AUDIO_PATTERNS: readonly CodecPattern[] = [
   [/\bmp3\b/i, "mp3"],
   [/\bopus(?![a-z])/i, "opus"],
   [/\bflac(?![a-z])/i, "flac"],
-  [/\be-?ac-?3(?![a-z])|\bddpa?(?![a-z])|\bdd\+/i, "eac3"],
-  [/(?:^|[^\w-])ac-?3(?![a-z])|\bdd[ .]?[1-7]\.[01]\b/i, "ac3"],
+  [
+    /\be-?ac-?3(?![a-z])|\bddpa?(?![a-z])|\bdd\+|\bdolby[ .-]?digital[ .-]?(?:plus|\+)/i,
+    "eac3",
+  ],
+  // A hyphen before AC3 is fine ("x264-AC3") unless it makes E-AC3.
+  [
+    /(?:^|[^\w-]|(?:^|[^e]|\we)-)ac-?3(?![a-z])|\bdd[ .]?[1-7]\.[01]\b|\bdolby[ .-]?digital(?![ .-]?(?:plus|\+))/i,
+    "ac3",
+  ],
   [/\bdts(?:x|hd)?(?![a-z])/i, "dts"],
   [/\btrue-?hd(?![a-z])/i, "truehd"],
 ];
+
+function namedCodecs(
+  text: string,
+  patterns: readonly CodecPattern[],
+): MediaCodec[] {
+  // Some names use underscores for spaces, which \b counts as letters.
+  const spaced = text.replaceAll("_", " ");
+  return patterns
+    .filter(([pattern]) => pattern.test(spaced))
+    .map(([, codec]) => codec);
+}
 
 function noneCanPlay(
   text: string,
   patterns: readonly CodecPattern[],
   canPlay: CanPlayCodec,
 ): boolean {
-  const named = patterns.filter(([pattern]) => pattern.test(text));
-  return named.length > 0 && !named.some(([, codec]) => canPlay(codec));
+  const named = namedCodecs(text, patterns);
+  return named.length > 0 && !named.some(canPlay);
+}
+
+/** Whether the file name names a format that the addon's own text leaves out. */
+export function onlyFilenameNamesFormat(source: PlayableSource): boolean {
+  const patterns = [...VIDEO_PATTERNS, ...AUDIO_PATTERNS];
+  const inTitle = namedCodecs(source.title ?? "", patterns);
+  return namedCodecs(source.behaviorHints?.filename ?? "", patterns).some(
+    (codec) => !inTitle.includes(codec),
+  );
 }
 
 /** What probably won't play, or null when nothing suggests a problem. */
