@@ -9,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CoreProvider, labels } from "@shrimpler/shared-ui";
@@ -77,7 +78,8 @@ function renderDetail(options: {
     streams: {
       getRankedStreams: options.getRankedStreams ?? (() => Promise.resolve([])),
       playbackIssue: options.playbackIssue ?? (() => null),
-      resolveStream: () => Promise.resolve(null),
+      resolveStream: (source: { url?: string }) =>
+        Promise.resolve(source.url === undefined ? null : source),
     },
   } as unknown as Core;
   return render(
@@ -164,6 +166,54 @@ describe("DetailScreen", () => {
     await screen.findByText("Addon 1080p");
     expect(screen.getByText(/A\.Film\.DTS/)).toBeTruthy();
     expect(screen.getByText(labels.sourceNoSound)).toBeTruthy();
+  });
+
+  it("offers a source to another player, and returns to the list", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+    const onNavigate = vi.fn();
+    renderDetail({
+      resolver: createResolver({
+        resolveDetail: vi.fn(() =>
+          Promise.resolve<MetaDetail>({
+            id: "tt1",
+            type: "movie",
+            name: "A Film",
+          }),
+        ),
+      }),
+      onNavigate,
+      autoPlay: "tt1",
+      getRankedStreams: () =>
+        Promise.resolve([
+          {
+            id: "s",
+            kind: "vod",
+            title: "1080p",
+            url: "https://cdn.example/a.mkv",
+          },
+        ]),
+    });
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: `${labels.externalPlayer}: 1080p`,
+      }),
+    );
+    await screen.findByText(labels.externalPlayerFileHint);
+    fireEvent.click(screen.getByRole("button", { name: labels.copyLink }));
+    await screen.findByText(labels.linkCopied);
+    expect(writeText).toHaveBeenCalledWith("https://cdn.example/a.mkv");
+
+    const dialog = screen.getByRole("dialog", { name: labels.externalPlayer });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: `‹ ${labels.back}` }),
+    );
+    await screen.findByText("1080p");
+    expect(onNavigate).not.toHaveBeenCalled();
+    Reflect.deleteProperty(navigator, "clipboard");
   });
 
   it("renders a movie's metadata", async () => {

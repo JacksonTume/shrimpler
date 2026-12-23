@@ -76,7 +76,8 @@ services are not wanted. Each item lands as its own PR.
 - [x] Rank sources this browser can play first, and warn about the rest
       (2026-12-23, [ADR-0023](adr/ADR-0023-rank-by-device-playback-support.md))
 - [ ] Verify end to end: step 5 above, including sound
-- [ ] Open a source in another player, such as VLC
+- [x] Open a source in another player, such as VLC
+      (2026-12-23, [ADR-0029](adr/ADR-0029-open-in-another-player.md))
 
 **W2. Watch history and library**
 

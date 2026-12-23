@@ -18,6 +18,7 @@ import {
   groupSubtitles,
   labels,
   languageCode,
+  sourceText,
   useControlsVisibility,
   useSeeker,
 } from "@shrimpler/shared-ui";
@@ -25,6 +26,7 @@ import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
 import { FocusContext, setFocus, useBackHandler, useFocusable } from "../focus";
 import { isEditableTarget } from "../focus/engine";
 import { BackButton } from "../components/BackButton";
+import { ExternalPlayerPanel } from "../components/ExternalPlayerPanel";
 import { ControlButton } from "../components/player/ControlButton";
 import {
   MenuOption,
@@ -50,6 +52,7 @@ const SLOW_FOCUS_KEY = "PLAYER_SLOW";
 const MENU_BUTTON_KEY = {
   tracks: "PLAYER_TRACKS",
   speed: "PLAYER_SPEED",
+  external: "PLAYER_EXTERNAL",
 } as const;
 type Menu = keyof typeof MENU_BUTTON_KEY;
 
@@ -614,6 +617,7 @@ export function PlaybackScreen({
               onChooseSource={chooseSource}
               onNext={next !== undefined ? goNext : undefined}
               onReplay={() => playback.seek(0)}
+              onExternal={() => toggleMenu("external")}
             />
           ) : showSpinner ? (
             <div
@@ -879,6 +883,15 @@ export function PlaybackScreen({
                   onPress={() => toggleMenu("speed")}
                 />
               )}
+              {!isEnded && (
+                <ControlButton
+                  icon="external"
+                  label={labels.externalPlayer}
+                  focusKey={MENU_BUTTON_KEY.external}
+                  expanded={menu === "external"}
+                  onPress={() => toggleMenu("external")}
+                />
+              )}
               <ControlButton
                 icon={isFullscreen ? "exitFullscreen" : "fullscreen"}
                 label={isFullscreen ? labels.exitFullscreen : labels.fullscreen}
@@ -891,6 +904,19 @@ export function PlaybackScreen({
         )}
 
         {menu === "tracks" && <TracksMenu playback={playback} />}
+        {menu === "external" && source.url !== undefined && (
+          <PlayerMenu title={labels.externalPlayer}>
+            <div style={{ padding: "0.75rem" }}>
+              <ExternalPlayerPanel
+                url={source.url}
+                title={title ?? sourceText(source).title}
+                onOpen={() => {
+                  if (isPlaying) playback.togglePlay();
+                }}
+              />
+            </div>
+          </PlayerMenu>
+        )}
         {menu === "speed" && (
           <PlayerMenu title={labels.playbackSpeed}>
             <MenuSection title={labels.playbackSpeed}>
@@ -936,12 +962,14 @@ function Card({
   onChooseSource,
   onNext,
   onReplay,
+  onExternal,
 }: {
   failed: boolean;
   onRetry: () => void;
   onChooseSource: () => void;
   onNext?: () => void;
   onReplay: () => void;
+  onExternal: () => void;
 }) {
   return (
     <div
@@ -972,6 +1000,13 @@ function Card({
             </Button>
             <Button variant="subtle" onPress={onChooseSource}>
               {labels.chooseAnotherSource}
+            </Button>
+            <Button
+              variant="subtle"
+              focusKey={MENU_BUTTON_KEY.external}
+              onPress={onExternal}
+            >
+              {labels.externalPlayer}
             </Button>
           </>
         ) : (

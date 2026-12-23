@@ -213,21 +213,26 @@ export function DetailScreen({
     [],
   );
   const closePicker = useCallback(() => setPicker(null), []);
+  /** The show with its episode tag, or the movie's name. */
+  const playingTitle = useCallback(
+    (contentId: ContentId): string | undefined => {
+      const current = episodes.find((ep) => ep.id === contentId);
+      return current !== undefined && detail?.name !== undefined
+        ? `${detail.name} · ${episodeTag(current)}`
+        : detail?.name;
+    },
+    [episodes, detail?.name],
+  );
   const handlePlay = useCallback(
     (source: PlayableSource, contentId: ContentId, contentType: MediaType) => {
-      // For an episode: name it in the title, and offer the one after it,
-      // watched or not, at the end of playback.
-      const current = episodes.find((ep) => ep.id === contentId);
+      // Offer the following episode, watched or not, at the end of playback.
       const following = nextEpisode(episodes, contentId, []);
       onNavigate({
         screen: "player",
         source,
         contentId,
         type: contentType,
-        title:
-          current !== undefined && detail?.name !== undefined
-            ? `${detail.name} · ${episodeTag(current)}`
-            : detail?.name,
+        title: playingTitle(contentId),
         titleId: id,
         titleName: detail?.name,
         poster: detail?.poster,
@@ -238,7 +243,16 @@ export function DetailScreen({
             : undefined,
       });
     },
-    [onNavigate, id, type, back, detail?.name, detail?.poster, episodes],
+    [
+      onNavigate,
+      id,
+      type,
+      back,
+      detail?.name,
+      detail?.poster,
+      episodes,
+      playingTitle,
+    ],
   );
 
   // Continue-watching resume / "Next episode": open the picker once, as soon
@@ -302,6 +316,7 @@ export function DetailScreen({
         <StreamPickerOverlay
           id={picker.id}
           type={picker.type}
+          title={playingTitle(picker.id)}
           onClose={closePicker}
           onPlay={handlePlay}
         />

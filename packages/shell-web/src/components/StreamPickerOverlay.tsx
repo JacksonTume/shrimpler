@@ -6,7 +6,7 @@
 // stays one screen deep. The Dialog scaffold owns the focus context + a back
 // handler so Back closes the overlay, not the screen. Copy via labels (ADR-0007).
 
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   labels,
   playbackIssueText,
@@ -19,10 +19,15 @@ import type {
   PlayableSource,
   PlaybackIssue,
 } from "@shrimpler/core";
-import { Badge, Callout, Dialog, ListRow } from "../ui";
+import { setFocus } from "../focus";
+import { Badge, Button, Callout, Dialog, ListRow } from "../ui";
+import { ExternalPlayerPanel } from "./ExternalPlayerPanel";
+import { Icon } from "./player/icons";
 
 const OVERLAY_FOCUS_KEY = "STREAM_PICKER";
 const CLOSE_FOCUS_KEY = "STREAM_PICKER_CLOSE";
+const externalFocusKey = (source: PlayableSource): string =>
+  `STREAM_EXTERNAL:${source.id}`;
 
 /** The addon's own details, then a warning if it may not play here. */
 function SourceDetails({
@@ -58,6 +63,8 @@ function SourceDetails({
 interface StreamPickerOverlayProps {
   id: ContentId;
   type: MediaType;
+  /** What is being picked for, to name it in another player. */
+  title?: string;
   onClose: () => void;
   /** The resolved source plus the content identity it was picked for (the
    *  playback screen needs the id/type for continue-watching progress). */
@@ -67,6 +74,7 @@ interface StreamPickerOverlayProps {
 export function StreamPickerOverlay({
   id,
   type,
+  title: contentTitle,
   onClose,
   onPlay,
 }: StreamPickerOverlayProps) {
@@ -93,6 +101,36 @@ export function StreamPickerOverlay({
     [select, onPlay, id, type, isResolving],
   );
 
+  // A resolved source on its way to another player, in place of the list.
+  const [external, setExternal] = useState<PlayableSource | null>(null);
+  const openExternal = async (source: PlayableSource): Promise<void> => {
+    const resolved = await select(source);
+    if (resolved?.url !== undefined) setExternal(resolved);
+  };
+  const cameFrom = useRef<PlayableSource | null>(null);
+  useEffect(() => {
+    if (external === null && cameFrom.current !== null) {
+      void setFocus(externalFocusKey(cameFrom.current));
+    }
+    cameFrom.current = external;
+  }, [external]);
+
+  if (external?.url !== undefined) {
+    return (
+      <Dialog
+        title={labels.externalPlayer}
+        onClose={() => setExternal(null)}
+        dialogFocusKey={OVERLAY_FOCUS_KEY}
+        closeFocusKey={CLOSE_FOCUS_KEY}
+      >
+        <ExternalPlayerPanel
+          url={external.url}
+          title={contentTitle ?? sourceText(external).title}
+        />
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog
       title={labels.streamsTitle}
@@ -118,21 +156,36 @@ export function StreamPickerOverlay({
             const { title, details } = sourceText(source);
             const issue = playbackIssue(source);
             return (
-              <ListRow
+              <div
                 key={source.id}
-                title={title}
-                subtitle={
-                  details !== undefined || issue !== null ? (
-                    <SourceDetails details={details} issue={issue} />
-                  ) : undefined
-                }
-                trailing={
-                  source.cached === true ? (
-                    <Badge tone="cached">⚡</Badge>
-                  ) : undefined
-                }
-                onPress={() => void onSelect(source)}
-              />
+                style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
+              >
+                <ListRow
+                  title={title}
+                  subtitle={
+                    details !== undefined || issue !== null ? (
+                      <SourceDetails details={details} issue={issue} />
+                    ) : undefined
+                  }
+                  trailing={
+                    source.cached === true ? (
+                      <Badge tone="cached">⚡</Badge>
+                    ) : undefined
+                  }
+                  onPress={() => void onSelect(source)}
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+                <Button
+                  variant="ghost"
+                  focusKey={externalFocusKey(source)}
+                  aria-label={`${labels.externalPlayer}: ${title}`}
+                  title={labels.externalPlayer}
+                  onPress={() => void openExternal(source)}
+                  style={{ width: 44, height: 44, padding: 0, flexShrink: 0 }}
+                >
+                  <Icon name="external" size={20} />
+                </Button>
+              </div>
             );
           })}
         </div>

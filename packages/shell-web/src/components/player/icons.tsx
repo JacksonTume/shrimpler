@@ -17,7 +17,8 @@ export type IconName =
   | "replay"
   | "fullscreen"
   | "exitFullscreen"
-  | "check";
+  | "check"
+  | "external";
 
 const stroke = {
   fill: "none",
@@ -123,6 +124,12 @@ const PATHS: Record<IconName, ReactNode> = {
     />
   ),
   check: <path {...stroke} d="m5 12.5 4.5 4.5L19 7.5" />,
+  external: (
+    <path
+      {...stroke}
+      d="M13.5 4H20v6.5M20 4l-9 9M9 5.5H5.5A1.5 1.5 0 0 0 4 7v11.5A1.5 1.5 0 0 0 5.5 20H17a1.5 1.5 0 0 0 1.5-1.5V15"
+    />
+  ),
 };
 
 export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {

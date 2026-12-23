@@ -5,22 +5,11 @@ import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { labels } from "@shrimpler/shared-ui";
 import type { UseBackupResult } from "@shrimpler/shared-ui";
+import { downloadText } from "../click-link";
 import { setFocus } from "../focus";
 import { Button, Callout, Card, Dialog } from "../ui";
 
 const RESTORE_FOCUS_KEY = "SETTINGS_RESTORE";
-
-function download({ name, text }: { name: string; text: string }): void {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "application/json" }),
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  // The browser reads it after this returns.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
 
 function RestoreDialog({
   backup,
@@ -79,7 +68,7 @@ export function BackupCard({ backup }: { backup: UseBackupResult }) {
     setIsSaved(false);
     const file = await backup.createFile();
     if (file === null) return;
-    download(file);
+    downloadText(file.name, file.text, "application/json");
     setIsSaved(true);
   };
 

@@ -242,6 +242,38 @@ describe("PlaybackScreen controls", () => {
     });
   });
 
+  it("pauses here when the source is opened in another player", async () => {
+    const createObjectURL = vi.fn(() => "blob:playlist");
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    const { video, pause } = playableVideo();
+    fireEvent(video, new Event("playing"));
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    expect(pause).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayerFile }),
+    );
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(pause).toHaveBeenCalledOnce();
+  });
+
+  it("offers another player when the source can't be played here", async () => {
+    renderPlayer(fakeCore());
+    fireEvent(document.querySelector("video")!, new Event("error"));
+    await screen.findByRole("alert");
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.externalPlayer }),
+    );
+    expect(screen.getByText(labels.externalPlayerFileHint)).toBeDefined();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByText(labels.externalPlayerFileHint)).toBeNull(),
+    );
+    expect(screen.getByRole("alert")).toBeDefined();
+  });
+
   it("closes an open menu when the source fails, so Back leaves", async () => {
     const onNavigate = renderPlayer(fakeCore());
     fireEvent.click(screen.getByRole("button", { name: labels.playbackSpeed }));

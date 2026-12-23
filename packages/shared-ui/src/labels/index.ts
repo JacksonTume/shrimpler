@@ -299,6 +299,21 @@ export const labels = {
   tryAgain: "Try again",
   playbackSlow: "This source is slow to respond.",
   chooseAnotherSource: "Choose another source",
+  // Handing a source to a player outside the browser (ADR-0029). VLC is named
+  // as a player people know; it is not a content source.
+  externalPlayer: "Open in another player",
+  externalPlayerFileHint:
+    "This downloads a small file. Open it to watch in VLC or your usual video player.",
+  externalPlayerFile: "Download the file",
+  externalPlayerChooserHint: "Pick a video app, such as VLC, to watch there.",
+  externalPlayerChooser: "Choose an app",
+  externalPlayerVlcHint: "This opens VLC, if it is installed.",
+  externalPlayerVlc: "Open VLC",
+  externalPlayerUntracked:
+    "What you watch there isn't added to your history here.",
+  copyLink: "Copy link",
+  linkCopied: "Link copied.",
+  linkNotCopied: "The link could not be copied.",
   resumeEpisode: "Resume",
   // EPG now/next (§8.2, ADR-0015): current + next programme on a live channel
   // card. Guide data is user-source-supplied (XMLTV); a channel with no matched
