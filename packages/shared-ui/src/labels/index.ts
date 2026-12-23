@@ -210,6 +210,9 @@ export const labels = {
   streamsTitle: "Sources",
   streamsLoading: "Finding sources…",
   streamsEmpty: "No sources found.",
+  // Guessed from the formats a source names (ADR-0023), hence "may".
+  sourceNoSound: "May have no sound on this device",
+  sourceNoPicture: "May not play on this device",
   streamResolveError: "Could not play that source. Please try again.",
   streamNoDebridHint:
     "Choose a debrid service in Settings to play this source.",

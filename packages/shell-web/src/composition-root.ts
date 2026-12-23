@@ -23,6 +23,7 @@ import { TMDB_API_KEY_STORAGE_KEY } from "@shrimpler/shared-ui";
 import { Html5VideoPlayerAdapter } from "./players/html5-video";
 import { IdbStorageAdapter } from "./adapters/idb-storage";
 import { isIptvEnabled } from "./features";
+import { createCodecSupport } from "./players/codec-support";
 
 const STORAGE_PREFIX = "shrimpler:";
 
@@ -248,6 +249,7 @@ export async function createWebCore(): Promise<Core> {
     // it falls back to `storage` if IndexedDB is unavailable (ADR-0006).
     iptvCacheStorage: new IdbStorageAdapter(storage),
     playerFactory: () => new Html5VideoPlayerAdapter(),
+    canPlayCodec: createCodecSupport(),
     providers: await metadataProviders(http, storage),
     debrid: await debridProvider(http, storage),
     // Seed of the §13.6 debug channel: surface skipped/failed addons in dev

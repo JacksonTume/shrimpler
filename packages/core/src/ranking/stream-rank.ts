@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// Stream ranking (§6.3 / ADR-0004): resolution → debrid-cached → seeders →
+// Stream ranking (§6.3 / ADR-0004, ADR-0023): playable here → resolution → debrid-cached → seeders →
 // source reliability. Reliability is a stub signal (always 0) until there is
 // data to base it on; the ordering is a product decision tunable here without
 // touching the engine.
 
 import type { PlayableSource } from "../types/sources";
+import { findPlaybackIssue } from "./playback-support";
+import type { CanPlayCodec } from "./playback-support";
 
 const RESOLUTION_PATTERNS: readonly (readonly [RegExp, number])[] = [
   [/\b(2160p?|4k|uhd)\b/i, 2160],
@@ -17,7 +19,11 @@ const RESOLUTION_PATTERNS: readonly (readonly [RegExp, number])[] = [
 
 /** Vertical resolution parsed from quality/title text; 0 when unknown. */
 export function parseResolution(source: PlayableSource): number {
-  const haystack = [source.quality, source.title]
+  const haystack = [
+    source.quality,
+    source.title,
+    source.behaviorHints?.filename,
+  ]
     .filter((part): part is string => part !== undefined)
     .join(" ");
   for (const [pattern, resolution] of RESOLUTION_PATTERNS) {
@@ -33,9 +39,22 @@ function reliability(_source: PlayableSource): number {
   return 0;
 }
 
-/** Non-mutating ADR-0004 sort; ties keep their incoming (install) order. */
-export function rankStreams(sources: PlayableSource[]): PlayableSource[] {
+/** Non-mutating ADR-0004 sort; ties keep their incoming (install) order. With
+ *  `canPlay`, sources the device probably can't play go last (ADR-0023). */
+export function rankStreams(
+  sources: PlayableSource[],
+  canPlay?: CanPlayCodec,
+): PlayableSource[] {
+  const flagged = new Set(
+    canPlay === undefined
+      ? []
+      : sources.filter((s) => findPlaybackIssue(s, canPlay) !== null),
+  );
   return [...sources].sort((a, b) => {
+    const byPlayable = Number(flagged.has(a)) - Number(flagged.has(b));
+    if (byPlayable !== 0) {
+      return byPlayable;
+    }
     const byResolution = parseResolution(b) - parseResolution(a);
     if (byResolution !== 0) {
       return byResolution;

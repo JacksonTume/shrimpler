@@ -7,16 +7,52 @@
 // handler so Back closes the overlay, not the screen. Copy via labels (ADR-0007).
 
 import { useCallback } from "react";
-import { labels, useStreamPicker } from "@shrimpler/shared-ui";
-import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
+import {
+  labels,
+  playbackIssueText,
+  sourceText,
+  useStreamPicker,
+} from "@shrimpler/shared-ui";
+import type {
+  ContentId,
+  MediaType,
+  PlayableSource,
+  PlaybackIssue,
+} from "@shrimpler/core";
 import { Badge, Callout, Dialog, ListRow } from "../ui";
 
 const OVERLAY_FOCUS_KEY = "STREAM_PICKER";
 const CLOSE_FOCUS_KEY = "STREAM_PICKER_CLOSE";
 
-/** A neutral one-line label for a candidate; never a hard-coded source name. */
-function streamLabel(source: PlayableSource): string {
-  return source.title ?? source.quality ?? labels.streamsTitle;
+/** The addon's own details, then a warning if it may not play here. */
+function SourceDetails({
+  details,
+  issue,
+}: {
+  details?: string;
+  issue: PlaybackIssue | null;
+}) {
+  return (
+    <>
+      {details !== undefined && (
+        <span
+          style={{
+            display: "block",
+            whiteSpace: "pre-line",
+            overflowWrap: "anywhere",
+          }}
+        >
+          {details}
+        </span>
+      )}
+      {issue !== null && (
+        <span style={{ display: "block", color: "var(--sand)" }}>
+          <span aria-hidden>⚠ </span>
+          {playbackIssueText(issue)}
+        </span>
+      )}
+    </>
+  );
 }
 
 interface StreamPickerOverlayProps {
@@ -34,8 +70,15 @@ export function StreamPickerOverlay({
   onClose,
   onPlay,
 }: StreamPickerOverlayProps) {
-  const { streams, isLoading, error, isResolving, resolveError, select } =
-    useStreamPicker(id, type);
+  const {
+    streams,
+    isLoading,
+    error,
+    isResolving,
+    resolveError,
+    select,
+    playbackIssue,
+  } = useStreamPicker(id, type);
 
   const onSelect = useCallback(
     async (source: PlayableSource): Promise<void> => {
@@ -71,18 +114,27 @@ export function StreamPickerOverlay({
         <div
           style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}
         >
-          {streams.map((source) => (
-            <ListRow
-              key={source.id}
-              title={streamLabel(source)}
-              trailing={
-                source.cached === true ? (
-                  <Badge tone="cached">⚡</Badge>
-                ) : undefined
-              }
-              onPress={() => void onSelect(source)}
-            />
-          ))}
+          {streams.map((source) => {
+            const { title, details } = sourceText(source);
+            const issue = playbackIssue(source);
+            return (
+              <ListRow
+                key={source.id}
+                title={title}
+                subtitle={
+                  details !== undefined || issue !== null ? (
+                    <SourceDetails details={details} issue={issue} />
+                  ) : undefined
+                }
+                trailing={
+                  source.cached === true ? (
+                    <Badge tone="cached">⚡</Badge>
+                  ) : undefined
+                }
+                onPress={() => void onSelect(source)}
+              />
+            );
+          })}
         </div>
       )}
 

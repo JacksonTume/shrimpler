@@ -83,11 +83,14 @@ export {
   groupSubtitles,
   languageCode,
   languageName,
+  playbackIssueText,
   skipStep,
+  sourceText,
   useControlsVisibility,
   useSeeker,
 } from "./player/index";
 export type {
+  SourceText,
   SubtitleLanguage,
   UseControlsVisibilityResult,
   UseSeekerResult,

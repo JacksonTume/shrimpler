@@ -19,6 +19,7 @@ import type {
   MetaDetail,
   MetadataProvider,
   MetadataResolver,
+  PlaybackIssue,
 } from "@shrimpler/core";
 import {
   destroyFocusEngine,
@@ -51,12 +52,14 @@ function renderDetail(options: {
   back?: Route;
   autoPlay?: string;
   getRankedStreams?: (id: string) => Promise<unknown[]>;
+  playbackIssue?: () => PlaybackIssue | null;
 }) {
   const core = {
     metadata: options.resolver,
     providers: options.providers ?? [],
     streams: {
       getRankedStreams: options.getRankedStreams ?? (() => Promise.resolve([])),
+      playbackIssue: options.playbackIssue ?? (() => null),
       resolveStream: () => Promise.resolve(null),
     },
   } as unknown as Core;
@@ -121,6 +124,29 @@ describe("DetailScreen", () => {
     await waitFor(() =>
       expect(getRankedStreams).toHaveBeenCalledWith("tt1", "movie"),
     );
+  });
+
+  it("shows a source's details and warns when it may have no sound", async () => {
+    renderDetail({
+      resolver: createResolver({
+        resolveDetail: vi.fn(() =>
+          Promise.resolve<MetaDetail>({
+            id: "tt1",
+            type: "movie",
+            name: "A Film",
+          }),
+        ),
+      }),
+      autoPlay: "tt1",
+      getRankedStreams: () =>
+        Promise.resolve([
+          { id: "s", kind: "vod", title: "Addon 1080p\nA.Film.DTS\n8 GB" },
+        ]),
+      playbackIssue: () => "audio",
+    });
+    await screen.findByText("Addon 1080p");
+    expect(screen.getByText(/A\.Film\.DTS/)).toBeTruthy();
+    expect(screen.getByText(labels.sourceNoSound)).toBeTruthy();
   });
 
   it("renders a movie's metadata", async () => {

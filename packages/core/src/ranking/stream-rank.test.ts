@@ -61,6 +61,18 @@ describe("rankStreams (ADR-0004)", () => {
     ]);
   });
 
+  it("puts sources the device can't play last, whatever their resolution", () => {
+    const ranked = rankStreams(
+      [
+        source({ id: "dts", title: "2160p DTS-HD MA" }),
+        source({ id: "aac", title: "720p AAC2.0" }),
+        source({ id: "unknown", title: "1080p" }),
+      ],
+      (codec) => codec === "aac",
+    );
+    expect(ranked.map((s) => s.id)).toEqual(["unknown", "aac", "dts"]);
+  });
+
   it("does not mutate its input", () => {
     const input = [source({ id: "a" }), source({ id: "b", title: "1080p" })];
     const copy = [...input];

@@ -3,6 +3,8 @@
 // controls show, how seeking accumulates, how subtitles are grouped. Each shell
 // brings only its own input events and drawing.
 export { formatTime } from "./format-time";
+export { playbackIssueText, sourceText } from "./source-text";
+export type { SourceText } from "./source-text";
 export {
   groupSubtitles,
   languageCode,

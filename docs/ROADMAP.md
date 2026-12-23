@@ -6,7 +6,7 @@ honest — this file is the entry point for anyone (human or agent) picking up
 work. Architectural decisions live in [adr/](adr/README.md); do not re-litigate
 them here.
 
-_Last updated: 2026-12-22_
+_Last updated: 2026-12-23_
 
 ## Next up
 
@@ -61,9 +61,67 @@ a source that fails or stalls offers another one. The interaction rules live in
 `shared-ui/src/player`; the RN player still has its old controls and picks them
 up with the RN work.
 
-Out of scope for this plan: PWA, TV packaging, Trakt, the torrent engine.
+Out of scope for this plan: PWA, TV packaging, the torrent engine.
 
-**After the web plan:** the first real run of `shell-rn` on an Android device or
+### Stremio parity plan (agreed 2026-12-23)
+
+Goal: match Stremio's free app and its paid Supporter plan, then go further on
+quality of life. Web first; phones and TVs follow. Trakt and other tracking
+services are not wanted. Each item lands as its own PR.
+
+**W1. Dependable playback**
+
+- [x] Show the full source details add-ons send (`description`, file name)
+      (2026-12-23)
+- [x] Rank sources this browser can play first, and warn about the rest
+      (2026-12-23, [ADR-0023](adr/ADR-0023-rank-by-device-playback-support.md))
+- [ ] Verify end to end: step 5 above, including sound
+- [ ] Open a source in another player, such as VLC
+
+**W2. Watch history and library**
+
+- [ ] Watched history, with "mark as watched" for an episode, season or film.
+      Needs a new ADR: ADR-0014 deletes finished titles. Do this first; most
+      later items depend on it.
+- [ ] Continue watching moves on to the next episode (today, finishing an
+      episode removes the show)
+- [ ] Library and watchlist, with sorting
+- [ ] Hide watched titles
+- [ ] Backup and restore to a file, with no account
+
+**W3. Press play and keep watching**
+
+- [ ] Stream filters by keyword, and a preferred quality
+- [ ] Next episode reuses the last source choice (`bingeGroup`), with an
+      optional countdown. Needs an ADR: ADR-0020 says the app never picks a
+      source.
+- [ ] Explain why a source was picked, with one tap to change it
+- [ ] Skip intro and outro
+- [ ] Subtitle size, colour and position
+- [ ] Second-choice subtitle and audio languages; automatic forced subtitles
+- [ ] Picture-in-picture, media keys and crop to fill
+- [ ] Automatic subtitle sync
+
+**W4. Make it yours**
+
+- [ ] Profiles, then a PIN and child-safe profiles
+- [ ] Calendar and new-episode markers
+- [ ] Reorder and rename single home rows
+- [ ] Themes
+- [ ] Trailers
+- [ ] "More like this", and browsing by actor
+- [ ] Spoiler protection: blur unwatched episodes
+- [ ] Recommendations from what you have watched
+- [ ] Night mode (clearer speech) and audio delay, as far as browsers allow
+
+**Later, beyond the browser:** the Android app level with web, downloads and
+offline viewing, casting, then TV apps (Phase 3).
+
+**Backlog, not scheduled:** PWA, two subtitle tracks at once, custom collections,
+ratings from several sites, watch together (needs a server), device sync (the
+spec rules out accounts, so it needs a decision), the torrent engine (Phase 3).
+
+**After the web work (W1 to W4):** the first real run of `shell-rn` on an Android device or
 emulator (Expo dev client). Mobile VOD parity has only been verified by
 lint/typecheck/unit tests and a Metro bundle export, never on hardware, and it
 is also the first run on Expo SDK 57 / RN 0.86. Do this before building anything
@@ -296,7 +354,8 @@ increment record.
 - [ ] Tizen + webOS packaging and store certification
 - [ ] Subtitles: rendering on web landed with ADR-0020 (any subtitles addon
       the user installs); still open for native players (Tizen/webOS/RN)
-- [ ] Trakt provider + home-screen feeds
+- [ ] Home-screen feeds. _(The Trakt provider planned here was dropped on
+      2026-12-23.)_
 - [ ] Optional torrent engine behind the resolver seam (ADR-0005)
 - [ ] Store-listing neutrality audit — review `shared-ui/src/labels` before
       every submission (ADR-0007)
