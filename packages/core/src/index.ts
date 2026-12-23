@@ -95,6 +95,7 @@ export type { Backup, BackupErrorReason, BackupSummary } from "./backup/index";
 export {
   createLibrary,
   isOut,
+  isStandInClip,
   isUpNext,
   lastWatchedAt,
   nextEpisode,

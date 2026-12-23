@@ -57,6 +57,10 @@ export function parseHiddenWords(text: string): string[] {
   return [...new Set(words)].filter((word) => word !== "");
 }
 
+/** Not a word of the name: "ts" also stands for a cinema recording. */
+const VIDEO_EXTENSION =
+  /\.(?:mkv|mp4|m4v|avi|mov|webm|wmv|flv|mpe?g|m2ts|ts)$/i;
+
 /** File names use dots, dashes and underscores where people type a space. */
 const spaced = (text: string) => text.toLowerCase().replace(/[\s._-]+/g, " ");
 
@@ -78,7 +82,6 @@ export function hiddenWordMatcher(
     [
       title,
       quality,
-      // Without its extension: "ts" is also a word for a cinema recording.
-      behaviorHints?.filename?.replace(/\.[a-z0-9]{2,4}$/i, ""),
+      behaviorHints?.filename?.replace(VIDEO_EXTENSION, ""),
     ].some((text) => text !== undefined && pattern.test(spaced(text)));
 }

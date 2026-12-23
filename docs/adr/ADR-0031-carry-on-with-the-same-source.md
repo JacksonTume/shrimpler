@@ -22,10 +22,13 @@ episodes with the same `behaviorHints.bingeGroup` belong together.
 2. **Nothing else counts as the same source.** A similar name or quality is a guess,
    and a wrong guess costs more than a choice from the list.
 3. **When it isn't there, or can't be opened, the list opens** and says which of
-   the two happened. Hidden sources (ADR-0030) don't count as there.
+   the two happened. A hidden source (ADR-0030) isn't
+   played either: the list shows it and says that it is hidden.
 4. **At the end of an episode the next one starts after 10 seconds**, with a Cancel
    button. It is on by default and a setting turns it off. It only happens when
-   there is a `bingeGroup` to carry on with and the next episode is out.
+   there is a `bingeGroup` to carry on with and the next episode is out, and not
+   after a clip under a minute, which stands in for an episode that is still being
+   fetched.
 5. **The app says what it did.** The player names the source and why it was picked,
    with a Change button. A button to choose another source is always there and
    keeps the position.

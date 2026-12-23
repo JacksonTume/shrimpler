@@ -463,11 +463,18 @@ describe("PlaybackScreen controls", () => {
       autoPlay: "tt1:1:2",
       follow: SOURCE,
     };
-    async function end(core: Core, route: Route) {
+    async function end(core: Core, route: Route, duration = 1200) {
       vi.useFakeTimers();
       const onNavigate = renderPlayer(core, route);
       await settle();
-      fireEvent(document.querySelector("video")!, new Event("ended"));
+      const video = document.querySelector("video")!;
+      Object.defineProperties(video, {
+        duration: { value: duration },
+        play: { value: () => Promise.resolve() },
+      });
+      fireEvent(video, new Event("loadedmetadata"));
+      await settle(); // it starts to play
+      fireEvent(video, new Event("ended"));
       return onNavigate;
     }
     // One timer starts the next, so go second by second.
@@ -485,6 +492,13 @@ describe("PlaybackScreen controls", () => {
       expect(onNavigate).not.toHaveBeenCalled();
       await wait(1);
       expect(onNavigate).toHaveBeenCalledExactlyOnceWith(next);
+    });
+
+    it("does not go on after a clip that stands in for the episode", async () => {
+      const onNavigate = await end(fakeCore(), next, 8);
+      await wait(20);
+      expect(onNavigate).not.toHaveBeenCalled();
+      screen.getByRole("button", { name: labels.nextEpisode });
     });
 
     it("stays when the countdown is cancelled", async () => {

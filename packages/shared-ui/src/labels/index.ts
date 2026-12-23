@@ -268,6 +268,8 @@ export const labels = {
   sameSourceLoading: "Finding the same source…",
   sameSourceMissing:
     "The source you were watching doesn't have this episode. Choose another one.",
+  sameSourceHidden:
+    "The source you were watching names a word you hide. Hidden sources are shown below.",
   sameSourceFailed:
     "The source you were watching couldn't be opened. Choose another one.",
   sameSourcePicked: "Same source as the last episode",

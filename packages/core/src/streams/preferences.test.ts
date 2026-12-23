@@ -55,6 +55,7 @@ describe("hiddenWordMatcher", () => {
   it("looks in the file name, and takes symbols literally", () => {
     expect(hides("cam", "1080p", "a.film.cam.mkv")).toBe(true);
     expect(hides("ts", "1080p", "a.film.web.ts")).toBe(false);
+    expect(hides("cam", "1080p", "A.Film.2024.CAM")).toBe(true);
     expect(hides("dd+", "1080p DD+ 5.1")).toBe(true);
     expect(hides("(x", "a (x")).toBe(true);
     expect(hides("🇫🇷", "1080p 🇫🇷")).toBe(true);

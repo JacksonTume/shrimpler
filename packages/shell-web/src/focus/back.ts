@@ -4,7 +4,7 @@
 // handler consumes the press. Screens/overlays push a handler on mount and
 // dispose it on unmount, giving modal-style back behaviour without a router.
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 export type BackHandler = () => void;
 
@@ -64,15 +64,19 @@ export function initBackHandling(target: Window = window): () => void {
 }
 
 /**
- * React binding: register a back handler for the lifetime of the component.
- * Pass a stable (useCallback-wrapped) handler — a new identity re-registers,
- * which moves it to the top of the stack.
+ * React binding: register a back handler for the lifetime of the component. It
+ * keeps its place in the stack when the handler changes, so a screen that
+ * renders again doesn't get in front of a dialog it has open.
  */
 export function useBackHandler(handler: BackHandler, enabled = true): void {
+  const latest = useRef(handler);
+  useEffect(() => {
+    latest.current = handler;
+  });
   useEffect(() => {
     if (!enabled) {
       return undefined;
     }
-    return pushBackHandler(handler);
-  }, [handler, enabled]);
+    return pushBackHandler(() => latest.current());
+  }, [enabled]);
 }

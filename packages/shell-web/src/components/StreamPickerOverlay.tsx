@@ -30,6 +30,13 @@ const CLOSE_FOCUS_KEY = "STREAM_PICKER_CLOSE";
 const externalFocusKey = (source: PlayableSource): string =>
   `STREAM_EXTERNAL:${source.id}`;
 
+/** Why the list is shown after all. */
+const CARRY_ON_TEXT = {
+  missing: labels.sameSourceMissing,
+  hidden: labels.sameSourceHidden,
+  failed: labels.sameSourceFailed,
+};
+
 /** The addon's own details, then a warning if it may not play here. */
 function SourceDetails({
   details,
@@ -99,6 +106,8 @@ export function StreamPickerOverlay({
     playbackIssue,
   } = useStreamPicker(id, type);
 
+  const [showHidden, setShowHidden] = useState(false);
+
   // Closed while a source is being resolved: it must not start after all.
   const isOpen = useRef(true);
   useEffect(() => {
@@ -124,7 +133,7 @@ export function StreamPickerOverlay({
   // Carrying on from the last episode: "looking" until its source plays, or
   // until the list has to be shown after all.
   const [carryOn, setCarryOn] = useState<
-    "looking" | "missing" | "failed" | null
+    "looking" | "missing" | "hidden" | "failed" | null
   >(follow === undefined ? null : "looking");
   const hasLooked = useRef(false);
   useEffect(() => {
@@ -132,15 +141,15 @@ export function StreamPickerOverlay({
     hasLooked.current = true;
     const match = findSameSource(streams, follow);
     if (match === null) {
-      setCarryOn("missing");
+      const isHidden = findSameSource(hiddenStreams, follow) !== null;
+      setShowHidden(isHidden);
+      setCarryOn(isHidden ? "hidden" : "missing");
       return;
     }
     void play(match, true).then((isPlaying) => {
       if (!isPlaying) setCarryOn("failed");
     });
-  }, [follow, isLoading, streams, play]);
-
-  const [showHidden, setShowHidden] = useState(false);
+  }, [follow, isLoading, streams, hiddenStreams, play]);
 
   // A resolved source on its way to another player, in place of the list.
   const [external, setExternal] = useState<PlayableSource | null>(null);
@@ -214,12 +223,11 @@ export function StreamPickerOverlay({
       dialogFocusKey={OVERLAY_FOCUS_KEY}
       closeFocusKey={CLOSE_FOCUS_KEY}
     >
-      {(carryOn === "missing" || carryOn === "failed") &&
-        streams.length > 0 && (
+      {carryOn !== null &&
+        carryOn !== "looking" &&
+        streams.length + hiddenStreams.length > 0 && (
           <Callout tone="muted" role="status">
-            {carryOn === "missing"
-              ? labels.sameSourceMissing
-              : labels.sameSourceFailed}
+            {CARRY_ON_TEXT[carryOn]}
           </Callout>
         )}
       {isLoading || carryOn === "looking" ? (

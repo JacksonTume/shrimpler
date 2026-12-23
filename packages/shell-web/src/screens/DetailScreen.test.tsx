@@ -4,6 +4,7 @@
 // episode list with season switching, and the empty + no-provider-hint state.
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -71,6 +72,7 @@ function renderDetail(options: {
   getRankedStreams?: (id: string, type: string) => Promise<unknown[]>;
   follow?: PlayableSource;
   hiddenStreams?: unknown[];
+  resolveStream?: () => Promise<unknown>;
   playbackIssue?: () => PlaybackIssue | null;
   library?: Library;
 }) {
@@ -84,8 +86,10 @@ function renderDetail(options: {
         hidden: options.hiddenStreams ?? [],
       }),
       playbackIssue: options.playbackIssue ?? (() => null),
-      resolveStream: (source: { url?: string }) =>
-        Promise.resolve(source.url === undefined ? null : source),
+      resolveStream:
+        options.resolveStream ??
+        ((source: { url?: string }) =>
+          Promise.resolve(source.url === undefined ? null : source)),
     },
   } as unknown as Core;
   return render(
@@ -213,7 +217,10 @@ describe("DetailScreen", () => {
       episode: n,
       released,
     });
-    function renderSecondEpisode(sources: unknown[]) {
+    function renderSecondEpisode(
+      sources: unknown[],
+      more: Partial<Parameters<typeof renderDetail>[0]> = {},
+    ) {
       const onNavigate = vi.fn();
       renderDetail({
         resolver: createResolver({
@@ -227,6 +234,7 @@ describe("DetailScreen", () => {
         autoPlay: "tt1:1:2",
         follow: source("last", "hd", "https://cdn.example/1"),
         getRankedStreams: () => Promise.resolve(sources),
+        ...more,
       });
       return onNavigate;
     }
@@ -259,6 +267,26 @@ describe("DetailScreen", () => {
           expect.objectContaining({ isSameSource: false }),
         ),
       );
+    });
+
+    it("says so when it is hidden, and shows it", async () => {
+      renderSecondEpisode([], { hiddenStreams: [source("match", "hd")] });
+      await screen.findByText(labels.sameSourceHidden);
+      expect(screen.getByText("match")).toBeTruthy();
+    });
+
+    it("doesn't start it once the list was closed", async () => {
+      let open: ((source: unknown) => void) | undefined;
+      const resolveStream = vi.fn(
+        () => new Promise((resolve) => (open = resolve)),
+      );
+      const match = source("match", "hd", "https://cdn.example/2");
+      const onNavigate = renderSecondEpisode([match], { resolveStream });
+      await waitFor(() => expect(resolveStream).toHaveBeenCalled());
+      act(() => void handleBack());
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await act(async () => open?.(match));
+      expect(onNavigate).not.toHaveBeenCalled();
     });
 
     it("asks when it can't be opened", async () => {

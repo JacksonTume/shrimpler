@@ -23,6 +23,7 @@ import {
   useControlsVisibility,
   useSeeker,
 } from "@shrimpler/shared-ui";
+import { isStandInClip } from "@shrimpler/core";
 import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
 import { FocusContext, setFocus, useBackHandler, useFocusable } from "../focus";
 import { isEditableTarget } from "../focus/engine";
@@ -66,6 +67,10 @@ const VOLUME_STEP = 0.05;
 const DELAY_STEP_SEC = 0.5;
 /** How long the "Resumed at" and subtitle-failure notes stay. */
 const NOTE_MS = 8000;
+/** The bar's height until it is measured, and how much of its transparent top
+ *  the notes may reach over. The row of buttons wraps on a narrow screen. */
+const BAR_HEIGHT_PX = 136;
+const BAR_FADE_PX = 20;
 const DOUBLE_TAP_MS = 300;
 /** Stalls shorter than this pass without a spinner. */
 const SPINNER_DELAY_MS = 400;
@@ -92,6 +97,22 @@ interface Flash {
   id: number;
   icon: IconName;
   text?: string;
+}
+
+/** The height of an element, which `ref` goes on. */
+function useHeight(initial: number) {
+  const [height, setHeight] = useState(initial);
+  const observer = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((element: HTMLElement | null) => {
+    observer.current?.disconnect();
+    observer.current = null;
+    if (element === null || typeof ResizeObserver === "undefined") return;
+    observer.current = new ResizeObserver(() =>
+      setHeight(element.offsetHeight),
+    );
+    observer.current.observe(element);
+  }, []);
+  return [height, ref] as const;
 }
 
 /** `active`, but only for `ms` after it turns true. */
@@ -182,6 +203,7 @@ export function PlaybackScreen({
     !isLive && Number.isFinite(durationSec) && durationSec > 0 && !failed;
   const homeFocusKey = isLive ? PLAY_FOCUS_KEY : TIMELINE_FOCUS_KEY;
 
+  const [barHeight, barRef] = useHeight(BAR_HEIGHT_PX);
   const seeker = useSeeker(
     positionSec,
     seekable ? durationSec : 0,
@@ -488,10 +510,12 @@ export function PlaybackScreen({
 
   // ---- Notes that come and go ----------------------------------------------
 
-  // Only when it can go on without asking for a source (ADR-0031).
+  // Only when it can go on without asking for a source, and not after a clip
+  // that says the episode is still being fetched (ADR-0031).
   const countsDown =
     autoNext &&
     !countdownCancelled &&
+    !isStandInClip(durationSec) &&
     next?.screen === "detail" &&
     next.follow !== undefined;
   const nearEnd =
@@ -712,7 +736,7 @@ export function PlaybackScreen({
               position: "absolute",
               left: "1.25rem",
               right: "1.25rem",
-              bottom: visible ? "7.25rem" : "1.5rem",
+              bottom: visible ? barHeight - BAR_FADE_PX : "1.5rem",
               transition: "bottom 180ms ease",
               // Above the bar, whose transparent top edge reaches over them.
               zIndex: 1,
@@ -792,6 +816,7 @@ export function PlaybackScreen({
 
         {!failed && (
           <div
+            ref={barRef}
             className="reef-player-chrome"
             style={{
               position: "absolute",
