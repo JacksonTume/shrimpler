@@ -45,8 +45,8 @@ export function useSourcePreferences(): UseSourcePreferencesResult {
     let ignore = false;
     loaded.current = loadSourcePreferences(storage)
       .then((preferences) => {
+        latest.current = preferences; // also for a change that is waiting
         if (ignore) return;
-        latest.current = preferences;
         setStored(preferences);
         if (!hasTyped.current) setText(preferences.hiddenWords.join(", "));
       })

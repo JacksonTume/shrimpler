@@ -72,6 +72,8 @@ export type {
 } from "./use-library";
 export { useAutoNext } from "./use-auto-next";
 export type { UseAutoNextResult } from "./use-auto-next";
+export { useSegments, useSkipSegments } from "./use-segments";
+export type { UseSkipSegmentsResult } from "./use-segments";
 export { useBackup } from "./use-backup";
 export type { UseBackupResult } from "./use-backup";
 export { useHideWatched } from "./use-hide-watched";

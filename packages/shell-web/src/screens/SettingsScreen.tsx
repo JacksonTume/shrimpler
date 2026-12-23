@@ -17,6 +17,7 @@ import {
   useBackup,
   useDebridSettings,
   useHideWatched,
+  useSkipSegments,
   useSourcePreferences,
   useTmdbSettings,
 } from "@shrimpler/shared-ui";
@@ -261,6 +262,23 @@ function AutoNextCard() {
   );
 }
 
+/** Whether to look up where intros, recaps and credits are (ADR-0032). */
+function SkipSegmentsCard() {
+  const { skipSegments, setSkipSegments } = useSkipSegments();
+  return (
+    <ChoiceCard
+      label={labels.skipSegmentsLabel}
+      hint={labels.skipSegmentsHint}
+      choices={[
+        { value: false, name: labels.skipSegmentsOff },
+        { value: true, name: labels.skipSegmentsOn },
+      ]}
+      value={skipSegments}
+      onChange={setSkipSegments}
+    />
+  );
+}
+
 /** Which sources are listed first, and which are hidden (ADR-0030). */
 function SourcePreferencesCards() {
   const preferences = useSourcePreferences();
@@ -359,6 +377,7 @@ function StoredSettings({ reloadCore }: { reloadCore: () => Promise<void> }) {
       </SettingKey>
       <SourcePreferencesCards />
       <AutoNextCard />
+      <SkipSegmentsCard />
       <WatchedTitlesCard />
     </>
   );

@@ -297,6 +297,9 @@ export const labels = {
   nextEpisode: "Next episode",
   // Counting down to it; the seconds follow.
   nextEpisodeIn: "Next episode in",
+  // Parts of an episode (ADR-0032).
+  skipIntro: "Skip intro",
+  skipRecap: "Skip recap",
   // Player interaction (ADR-0022).
   skipBack: "Back 10 seconds",
   skipForward: "Forward 10 seconds",
@@ -354,6 +357,11 @@ export const labels = {
     "The next one starts after 10 seconds, from the same source. This needs an add-on that says which sources belong together.",
   autoNextOn: "Play the next one",
   autoNextOff: "Wait for me",
+  skipSegmentsLabel: "Skip intros and recaps",
+  skipSegmentsHint:
+    "Shows a Skip button, and offers the next episode as soon as the credits start. The times come from IntroDB, a community database, which is told which episode you are watching. Not every episode is in it.",
+  skipSegmentsOn: "Show the button",
+  skipSegmentsOff: "Off",
   // Source preferences (ADR-0030).
   qualityLabel: "Preferred quality",
   qualityHint:

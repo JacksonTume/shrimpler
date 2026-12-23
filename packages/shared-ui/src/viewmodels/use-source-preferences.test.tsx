@@ -13,14 +13,14 @@ function renderPreferences(storage: unknown) {
   const core = { adapters: { storage } } as unknown as Core;
   const wrapper = ({ children }: { children: ReactNode }) =>
     createElement(CoreProvider, { core, children });
-  return renderHook(() => useSourcePreferences(), { wrapper }).result;
+  return renderHook(() => useSourcePreferences(), { wrapper });
 }
 
 describe("useSourcePreferences", () => {
   it("keeps the stored words when a quality is picked before they load", async () => {
     let load: ((stored: unknown) => void) | undefined;
     const set = vi.fn(() => Promise.resolve());
-    const result = renderPreferences({
+    const { result } = renderPreferences({
       get: () => new Promise((resolve) => (load = resolve)),
       set,
     });
@@ -34,8 +34,24 @@ describe("useSourcePreferences", () => {
     expect(result.current.hiddenWords).toBe("cam");
   });
 
+  it("keeps them too when the screen is left before they load", async () => {
+    let load: ((stored: unknown) => void) | undefined;
+    const set = vi.fn(() => Promise.resolve());
+    const { result, unmount } = renderPreferences({
+      get: () => new Promise((resolve) => (load = resolve)),
+      set,
+    });
+    act(() => result.current.setQuality(1080));
+    unmount();
+    await act(async () => load?.({ quality: null, hiddenWords: ["cam"] }));
+    expect(set).toHaveBeenCalledExactlyOnceWith("settings:sources", {
+      quality: 1080,
+      hiddenWords: ["cam"],
+    });
+  });
+
   it("shows what is stored when a change can't be", async () => {
-    const result = renderPreferences({
+    const { result } = renderPreferences({
       get: () => Promise.resolve({ quality: 720, hiddenWords: [] }),
       set: () => Promise.reject(new Error("full")),
     });

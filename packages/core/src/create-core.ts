@@ -16,6 +16,8 @@ import type { DebridProvider } from "./debrid/index";
 import type { CanPlayCodec } from "./ranking/index";
 import { createStreamService, loadSourcePreferences } from "./streams/index";
 import type { StreamService } from "./streams/index";
+import { createSegmentService } from "./segments/index";
+import type { SegmentService } from "./segments/index";
 import { createLibrary } from "./library/index";
 import type { Library } from "./library/index";
 import {
@@ -106,6 +108,8 @@ export interface Core {
    * debrid resolution of a chosen one. Composes addons + metadata + debrid.
    */
   readonly streams: StreamService;
+  /** Where an episode's recap, intro and credits are (ADR-0032). */
+  readonly segments: SegmentService;
   /**
    * Finding content through installed addons (§6.1, ADR-0019): board rows for
    * home, per-addon catalog paging, and addon search.
@@ -171,6 +175,7 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     canPlayCodec: deps.canPlayCodec,
     loadPreferences: () => loadSourcePreferences(deps.storage),
   });
+  const segments = createSegmentService({ http: deps.http, cache, metadata });
   const discovery = createDiscoveryService({ addons });
   const titleIdKey = (id: ContentId, type: MediaType) =>
     `title-id/${type}/${id}`;
@@ -225,6 +230,7 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     metadata,
     debrid: deps.debrid,
     streams,
+    segments,
     discovery,
     library,
     iptv,

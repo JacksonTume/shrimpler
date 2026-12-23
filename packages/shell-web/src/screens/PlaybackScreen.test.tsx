@@ -18,7 +18,7 @@ import {
   SKIP_SETTLE_MS,
   labels,
 } from "@shrimpler/shared-ui";
-import type { Core, PlayableSource } from "@shrimpler/core";
+import type { Core, EpisodeSegments, PlayableSource } from "@shrimpler/core";
 import {
   destroyFocusEngine,
   initBackHandling,
@@ -33,11 +33,16 @@ const SOURCE: PlayableSource = {
   url: "https://cdn.example/movie.mp4",
 };
 
-function fakeCore(subtitles: unknown[] = [], autoNext = true): Core {
+function fakeCore(
+  subtitles: unknown[] = [],
+  isOn = true,
+  segments: EpisodeSegments = {},
+): Core {
   return {
     adapters: {
-      storage: { get: () => Promise.resolve(autoNext) },
+      storage: { get: () => Promise.resolve(isOn) },
     },
+    segments: { getSegments: vi.fn(() => Promise.resolve(segments)) },
     library: {
       getEntry: vi.fn(() => Promise.resolve(null)),
       recordProgress: vi.fn(() => Promise.resolve()),
@@ -49,13 +54,18 @@ function fakeCore(subtitles: unknown[] = [], autoNext = true): Core {
   } as unknown as Core;
 }
 
-function renderPlayer(core: Core, next?: Route, onNavigate = vi.fn()) {
+function renderPlayer(
+  core: Core,
+  next?: Route,
+  onNavigate = vi.fn(),
+  type = "movie",
+) {
   render(
     <CoreProvider core={core}>
       <PlaybackScreen
         source={SOURCE}
         contentId="tt1"
-        type="movie"
+        type={type}
         title="A Film"
         back={{ screen: "detail", id: "tt1", type: "movie" }}
         next={next}
@@ -78,8 +88,8 @@ async function press(key: string): Promise<void> {
 }
 
 /** Mount the player with its <video> posing as 100 s into a playing file. */
-function playableVideo(core = fakeCore(), next?: Route) {
-  renderPlayer(core, next);
+function playableVideo(core = fakeCore(), next?: Route, type?: string) {
+  renderPlayer(core, next, undefined, type);
   const video = document.querySelector("video")!;
   const play = vi.fn(() => Promise.resolve());
   const pause = vi.fn();
@@ -453,6 +463,93 @@ describe("PlaybackScreen controls", () => {
       }),
     );
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(next));
+  });
+
+  describe("with the parts of an episode known", () => {
+    const SEGMENTS: EpisodeSegments = {
+      intro: { startSec: 90, endSec: 150 },
+      outro: { startSec: 700, endSec: 990 },
+    };
+    const next: Route = { screen: "detail", id: "tt1", type: "series" };
+    function at(video: HTMLVideoElement, sec: number) {
+      video.currentTime = sec;
+      fireEvent(video, new Event("timeupdate"));
+    }
+
+    it("skips the intro with a button or S, and only during it", async () => {
+      const core = fakeCore([], true, SEGMENTS);
+      const { video } = playableVideo(core, next, "series");
+      await settle();
+      at(video, 80);
+      const button = () =>
+        screen.queryByRole("button", { name: labels.skipIntro });
+      expect(button()).toBeNull();
+      await press("s");
+      expect(video.currentTime).toBe(80);
+      at(video, 100);
+      fireEvent.click(button()!);
+      expect(video.currentTime).toBe(150);
+      expect(button()).toBeNull();
+      at(video, 100);
+      await press("s");
+      expect(video.currentTime).toBe(150);
+    });
+
+    it("ignores an intro that ends past the end of the file", async () => {
+      const core = fakeCore([], true, {
+        intro: { startSec: 90, endSec: 5000 },
+      });
+      const { video } = playableVideo(core, next, "series");
+      await settle();
+      at(video, 100);
+      await press("s");
+      expect(video.currentTime).toBe(100);
+      expect(
+        screen.queryByRole("button", { name: labels.skipIntro }),
+      ).toBeNull();
+    });
+
+    it("shows an intro's button for its own time after a recap", async () => {
+      vi.useFakeTimers();
+      try {
+        const core = fakeCore([], true, {
+          recap: { startSec: 0, endSec: 60 },
+          intro: { startSec: 60, endSec: 150 },
+        });
+        const { video } = playableVideo(core, next, "series");
+        await settle();
+        const name = labels.skipIntro;
+        at(video, 1);
+        await act(() => vi.advanceTimersByTimeAsync(7000));
+        fireEvent.click(screen.getByRole("button", { name: labels.skipRecap }));
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+        expect(screen.queryByRole("button", { name })).not.toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("offers the next episode from the start of the credits", async () => {
+      const core = fakeCore([], true, SEGMENTS);
+      const { video } = playableVideo(core, next, "series");
+      await settle();
+      at(video, 690);
+      expect(document.querySelector("[data-next-episode]")).toBeNull();
+      at(video, 701);
+      expect(document.querySelector("[data-next-episode]")).not.toBeNull();
+    });
+
+    it("asks nobody while it is turned off, or for a film", async () => {
+      const off = fakeCore([], false, SEGMENTS);
+      playableVideo(off, next, "series");
+      await settle();
+      expect(off.segments.getSegments).not.toHaveBeenCalled();
+      cleanup();
+      const film = fakeCore([], true, SEGMENTS);
+      playableVideo(film);
+      await settle();
+      expect(film.segments.getSegments).not.toHaveBeenCalled();
+    });
   });
 
   describe("at the end of an episode", () => {
