@@ -306,7 +306,7 @@ describe("PlaybackScreen controls", () => {
     });
 
     it("is remembered, unless the track has none", async () => {
-      await playing([track("One", "", true), track("Two", "")]);
+      await playing([track("One", "", true), track("Two", "und")]);
       const pick = async (name: string) => {
         fireEvent.click(
           screen.getByRole("button", { name: labels.subtitlesAndAudio }),
@@ -320,6 +320,105 @@ describe("PlaybackScreen controls", () => {
       await pick("Two");
       expect(window.localStorage.getItem(KEY)).toContain("ja");
     });
+  });
+
+  it("moves only addon subtitles to the top", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    window.localStorage.setItem(
+      "shrimpler:player:subtitleLook",
+      JSON.stringify({ position: "top" }),
+    );
+    renderPlayer(
+      fakeCore([{ id: "1", lang: "eng", url: "https://subs.example/1.srt" }]),
+    );
+    const video = document.querySelector("video")!;
+    Object.defineProperties(video, {
+      duration: { value: 1000 },
+      play: { value: () => Promise.resolve() },
+      textTracks: {
+        value: [{ id: "f", kind: "subtitles", language: "fr", label: "" }],
+      },
+    });
+    fireEvent(video, new Event("loadedmetadata"));
+    await settle();
+    const { dataset } = document.querySelector("main")!;
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /English/ }));
+    expect(dataset["subtitlePosition"]).toBe("top");
+    fireEvent.click(screen.getByRole("radio", { name: /French/ }));
+    expect(dataset["subtitlePosition"]).toBe("bottom");
+  });
+
+  it("crops a picture that leaves bars, and remembers it", async () => {
+    const shaped = (width: number) => {
+      const { video } = playableVideo();
+      Object.defineProperties(video, {
+        videoWidth: { value: width, configurable: true },
+        videoHeight: { value: window.innerHeight, configurable: true },
+      });
+      fireEvent(video, new Event("resize"));
+      return document.querySelector("main")!.dataset;
+    };
+    const player = shaped(window.innerWidth * 1.5);
+    expect(player["crop"]).toBe("false");
+    await press("z");
+    expect(player["crop"]).toBe("true");
+    screen.getByRole("button", { name: labels.wholePicture });
+
+    cleanup();
+    // The same shape as the window: nothing to crop, and no button for it.
+    expect(shaped(window.innerWidth)["crop"]).toBe("false");
+    expect(screen.queryByRole("button", { name: labels.wholePicture })).toBe(
+      null,
+    );
+    await press("z");
+    cleanup();
+    // Hardly anything would be left of it.
+    expect(shaped(window.innerWidth * 3)["crop"]).toBe("false");
+    cleanup();
+    expect(shaped(window.innerWidth * 1.5)["crop"]).toBe("true");
+  });
+
+  it("puts the picture in a window of its own where the browser can", async () => {
+    const { video } = playableVideo();
+    const button = (name: string) => screen.queryByRole("button", { name });
+    expect(button(labels.pictureInPicture)).toBeNull();
+    const request = vi.fn(() => {
+      Object.assign(document, { pictureInPictureElement: video });
+      fireEvent(video, new Event("enterpictureinpicture", { bubbles: true }));
+      return Promise.resolve();
+    });
+    const exit = vi.fn(() => Promise.resolve());
+    Object.assign(document, {
+      pictureInPictureEnabled: true,
+      exitPictureInPicture: exit,
+    });
+    try {
+      Object.defineProperties(video, {
+        videoWidth: { value: 1920 },
+        videoHeight: { value: 1080 },
+        requestPictureInPicture: { value: request },
+      });
+      fireEvent(video, new Event("resize"));
+      fireEvent.click(button(labels.pictureInPicture)!);
+      expect(request).toHaveBeenCalledOnce();
+      expect(button(labels.exitPictureInPicture)).not.toBeNull();
+      await press("p");
+      expect(exit).toHaveBeenCalledOnce();
+    } finally {
+      for (const name of [
+        "pictureInPictureElement",
+        "pictureInPictureEnabled",
+        "exitPictureInPicture",
+      ]) {
+        Reflect.deleteProperty(document, name);
+      }
+    }
   });
 
   it("changes how subtitles look, remembers it, and goes back a menu", async () => {
@@ -790,6 +889,38 @@ describe("PlaybackScreen controls", () => {
     expect(core.library.recordProgress).toHaveBeenLastCalledWith(
       expect.objectContaining({ positionSec: 1000, durationSec: 1000 }),
     );
+  });
+
+  it("does what the system's media keys ask, and no more", () => {
+    const handlers = new Map<string, () => void>();
+    Object.defineProperty(navigator, "mediaSession", {
+      configurable: true,
+      value: {
+        setActionHandler: (action: string, handler: () => void) =>
+          handlers.set(action, handler),
+      },
+    });
+    try {
+      const core = fakeCore();
+      const { video, play, pause } = playableVideo(core, { screen: "home" });
+      act(() => {
+        video.dispatchEvent(new Event("playing"));
+        video.currentTime = 920; // the credits, below the watched threshold
+        video.dispatchEvent(new Event("timeupdate"));
+      });
+      play.mockClear();
+      act(() => handlers.get("play")!());
+      expect([play, pause].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+      act(() => handlers.get("pause")!());
+      expect(pause).toHaveBeenCalledOnce();
+      act(() => handlers.get("nexttrack")!());
+      cleanup();
+      expect(core.library.recordProgress).toHaveBeenLastCalledWith(
+        expect.objectContaining({ positionSec: 1000 }),
+      );
+    } finally {
+      Reflect.deleteProperty(navigator, "mediaSession");
+    }
   });
 
   it("does not when Next is taken earlier", () => {

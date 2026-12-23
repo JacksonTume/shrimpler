@@ -16,6 +16,8 @@ export type IconName =
   | "next"
   | "replay"
   | "fullscreen"
+  | "pip"
+  | "crop"
   | "exitFullscreen"
   | "check"
   | "external"
@@ -122,6 +124,21 @@ const PATHS: Record<IconName, ReactNode> = {
     <path
       {...stroke}
       d="M9 4v4a1 1 0 0 1-1 1H4M20 9h-4a1 1 0 0 1-1-1V4M15 20v-4a1 1 0 0 1 1-1h4M4 15h4a1 1 0 0 1 1 1v4"
+    />
+  ),
+  pip: (
+    <>
+      <path
+        {...stroke}
+        d="M11 18.5H5A1.5 1.5 0 0 1 3.5 17V7A1.5 1.5 0 0 1 5 5.5h14A1.5 1.5 0 0 1 20.5 7v3.5"
+      />
+      <rect x="13" y="13" width="8.5" height="6.5" rx="1.2" />
+    </>
+  ),
+  crop: (
+    <path
+      {...stroke}
+      d="M3.5 5.5h17M3.5 18.5h17M12 9.5v5M10 10.8 12 8.8l2 2M10 13.2l2 2 2-2"
     />
   ),
   check: <path {...stroke} d="m5 12.5 4.5 4.5L19 7.5" />,

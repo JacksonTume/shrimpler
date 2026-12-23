@@ -9,7 +9,7 @@
 //   Touch     tap = show/hide controls, double-tap a side = skip 10 s
 //   Keys/TV   Left/Right = skip, Enter = play/pause, Up/Down = the buttons
 //   Keyboard  Space/K play, J/L skip, M mute, -/+ volume, C subtitles, S skip intro,
-//             F full screen
+//             F full screen, P picture-in-picture, Z crop to fill
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, PointerEvent } from "react";
@@ -47,6 +47,8 @@ import { Icon } from "../components/player/icons";
 import type { IconName } from "../components/player/icons";
 import { readSubtitlePreference, SUBTITLE_LOOK } from "../players/player-prefs";
 import type { SubtitleLook } from "../players/player-prefs";
+import { useMediaSession } from "../players/use-media-session";
+import { usePicture } from "../players/use-picture";
 import { usePlayback } from "../players/use-playback";
 import type { Playback } from "../players/use-playback";
 import { Badge, Button, Spinner } from "../ui";
@@ -194,6 +196,8 @@ export function PlaybackScreen({
   const { isLive, status, positionSec, durationSec, failed, volume, muted } =
     playback;
 
+  const picture = usePicture(playback.containerRef);
+
   const [menu, setMenu] = useState<Menu | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   const [input, setInput] = useState<"keys" | "pointer">(() =>
@@ -321,6 +325,15 @@ export function PlaybackScreen({
       | undefined;
     video?.webkitEnterFullscreen?.();
   }, [playback.containerRef]);
+
+  const { canCrop, toggleCrop: flipCrop, isPip, togglePip: flipPip } = picture;
+  const toggleCrop = useCallback(() => {
+    if (showCard || !canCrop) return;
+    showFlash("crop", flipCrop() ? labels.cropOn : labels.cropOff);
+  }, [showCard, canCrop, flipCrop, showFlash]);
+  const togglePip = useCallback(() => {
+    if (!showCard || isPip) flipPip(); // nothing to show but the end, or no video
+  }, [showCard, isPip, flipPip]);
 
   const goBack = useCallback(() => {
     leaveFullscreen();
@@ -450,6 +463,8 @@ export function PlaybackScreen({
         l: () => skip(1),
         m: toggleMute,
         f: toggleFullscreen,
+        p: togglePip,
+        z: toggleCrop,
         c: toggleSubtitles,
         s: skipSegment,
         "-": () => changeVolume(-VOLUME_STEP),
@@ -480,6 +495,8 @@ export function PlaybackScreen({
     skip,
     toggleMute,
     toggleFullscreen,
+    togglePip,
+    toggleCrop,
     toggleSubtitles,
     skipSegment,
     changeVolume,
@@ -570,6 +587,12 @@ export function PlaybackScreen({
       : durationSec - NEXT_EPISODE_LEAD_SEC;
   const nearEnd = seekable && !isEnded && positionSec >= nextFromSec;
   const showNext = next !== undefined && nearEnd;
+  // Offered during the credits: this episode is done, even when a short one
+  // hasn't reached the watched threshold.
+  const finishAndGoNext = (): void => {
+    if (nearEnd) playback.finish();
+    goNext();
+  };
   // For a while, and after that along with the controls.
   const skipIsNew = useBriefly(skippable !== null, NOTE_MS, skippable?.label);
   const showSkip = skippable !== null && (skipIsNew || visible);
@@ -590,6 +613,30 @@ export function PlaybackScreen({
   const volumeIcon: IconName = muted || volume === 0 ? "muted" : "volume";
   const playLabel = isPlaying ? labels.pause : labels.play;
   const shownTitle = title ?? source.title;
+
+  useMediaSession({
+    title: shownTitle,
+    poster,
+    isPlaying,
+    durationSec: seekable ? durationSec : 0,
+    positionSec,
+    rate: playback.rate,
+    // The system may be a step behind: do what it asks, not the opposite.
+    onPlay: () => {
+      if (!isPlaying) togglePlay();
+    },
+    onPause: () => {
+      if (isPlaying) togglePlay();
+    },
+    onSkip: seekable ? skip : undefined,
+    onSeek: seekable
+      ? (sec) => {
+          cancelSeek();
+          seek(sec);
+        }
+      : undefined,
+    onNext: next !== undefined ? finishAndGoNext : undefined,
+  });
 
   const playButton = (size: number, backed = false) => (
     <ControlButton
@@ -642,6 +689,7 @@ export function PlaybackScreen({
         className="reef-player"
         data-controls={visible}
         data-input={input}
+        data-crop={picture.canCrop && picture.crop}
         data-subtitle-size={playback.subtitleLook.size}
         data-subtitle-colour={playback.subtitleLook.colour}
         data-subtitle-position={playback.subtitlePosition}
@@ -863,12 +911,7 @@ export function PlaybackScreen({
             )}
             {showNext && (
               <Button
-                onPress={() => {
-                  // Offered during the credits: this episode is done, even
-                  // when a short one hasn't reached the watched threshold.
-                  playback.finish();
-                  goNext();
-                }}
+                onPress={finishAndGoNext}
                 data-next-episode
                 style={{ pointerEvents: "auto", boxShadow: "var(--shadow)" }}
               >
@@ -1020,6 +1063,30 @@ export function PlaybackScreen({
                   focusKey={MENU_BUTTON_KEY.external}
                   expanded={menu === "external"}
                   onPress={() => toggleMenu("external")}
+                />
+              )}
+              {!isEnded && picture.canCrop && (
+                <ControlButton
+                  icon="crop"
+                  label={
+                    picture.crop ? labels.wholePicture : labels.cropPicture
+                  }
+                  hint="Z"
+                  pressed={picture.crop}
+                  onPress={toggleCrop}
+                />
+              )}
+              {(!isEnded || isPip) && picture.canPip && (
+                <ControlButton
+                  icon="pip"
+                  label={
+                    picture.isPip
+                      ? labels.exitPictureInPicture
+                      : labels.pictureInPicture
+                  }
+                  hint="P"
+                  pressed={picture.isPip}
+                  onPress={togglePip}
                 />
               )}
               <ControlButton
