@@ -14,9 +14,22 @@ export interface SubtitleLanguage {
   tracks: TrackInfo[];
 }
 
+/** Codes subtitle sites use that no language standard (or `Intl`) knows. */
+const SUBTITLE_CODES: Record<string, string> = {
+  pob: "pt-BR",
+  pb: "pt-BR",
+  zht: "zh-Hant",
+  mne: "cnr",
+};
+
+function standardCode(raw: string): string {
+  const trimmed = raw.trim();
+  return SUBTITLE_CODES[trimmed.toLowerCase()] ?? trimmed;
+}
+
 /** "eng" → "en", "pt-br" → "pt-BR"; free text is kept, lower-cased. */
 export function languageCode(raw: string): string {
-  const trimmed = raw.trim();
+  const trimmed = standardCode(raw);
   try {
     return Intl.getCanonicalLocales(trimmed)[0] ?? trimmed.toLowerCase();
   } catch {
@@ -26,7 +39,7 @@ export function languageCode(raw: string): string {
 
 /** A language's display name, or the raw text when it isn't a known code. */
 export function languageName(raw: string, locale = "en"): string {
-  const trimmed = raw.trim();
+  const trimmed = standardCode(raw);
   try {
     const name = new Intl.DisplayNames([locale, "en"], { type: "language" }).of(
       trimmed,

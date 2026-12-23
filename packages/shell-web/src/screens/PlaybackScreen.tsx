@@ -73,6 +73,15 @@ function isTouchFirst(): boolean {
   return window.matchMedia?.("(pointer: coarse)").matches === true;
 }
 
+/** Whether a click on the picture is where the title or control bar sits. */
+function isOverHiddenControls({ clientX: x, clientY: y }: MouseEvent): boolean {
+  const areas = document.querySelectorAll(".reef-player .reef-player-chrome");
+  return [...areas].some((area) => {
+    const box = area.getBoundingClientRect();
+    return x > box.left && x < box.right && y > box.top && y < box.bottom;
+  });
+}
+
 interface Flash {
   id: number;
   icon: IconName;
@@ -318,7 +327,12 @@ export function PlaybackScreen({
     void setFocus(showCard ? CARD_FOCUS_KEY : homeFocusKey);
   }, [showCard, homeFocusKey]);
   useEffect(() => {
-    if (!visible) void setFocus(homeFocusKey);
+    if (visible) return;
+    void setFocus(homeFocusKey);
+    // Reached with Tab, the volume slider would go on taking Left/Right.
+    if (document.activeElement instanceof HTMLInputElement) {
+      document.activeElement.blur();
+    }
   }, [visible, homeFocusKey]);
 
   // ---- Keyboard ----------------------------------------------------------
@@ -395,6 +409,10 @@ export function PlaybackScreen({
       void setFocus(SLOW_FOCUS_KEY); // the way out of a stall comes first
       return false;
     }
+    if (direction === "up" && isEnded) {
+      void setFocus(CARD_FOCUS_KEY); // back to what the card offers
+      return false;
+    }
     return true;
   };
 
@@ -421,7 +439,10 @@ export function PlaybackScreen({
       return;
     }
     if (pointerType.current !== "touch") {
-      togglePlay();
+      // A still mouse can outlast the button it was pressing. Bring the
+      // controls back rather than pausing the video instead.
+      if (!visible && isOverHiddenControls(event)) reveal();
+      else togglePlay();
       return;
     }
     const third = event.clientX / window.innerWidth;
@@ -460,13 +481,14 @@ export function PlaybackScreen({
   const playLabel = isPlaying ? labels.pause : labels.play;
   const shownTitle = title ?? source.title;
 
-  const playButton = (size: number) => (
+  const playButton = (size: number, backed = false) => (
     <ControlButton
       icon={isPlaying ? "pause" : "play"}
       label={playLabel}
       hint={labels.spaceKey}
       focusKey={PLAY_FOCUS_KEY}
       size={size}
+      backed={backed}
       onPress={togglePlay}
     />
   );
@@ -477,10 +499,11 @@ export function PlaybackScreen({
           icon="back10"
           label={labels.skipBack}
           size={64}
+          backed
           onPress={() => skip(-1)}
         />
       )}
-      {playButton(big ? 84 : 52)}
+      {playButton(big ? 84 : 52, big)}
       {!big && seekable && (
         <ControlButton
           icon="back10"
@@ -495,6 +518,7 @@ export function PlaybackScreen({
           label={labels.skipForward}
           hint="→"
           size={big ? 64 : undefined}
+          backed={big}
           onPress={() => skip(1)}
         />
       )}
@@ -549,7 +573,8 @@ export function PlaybackScreen({
             gap: "1rem",
             alignItems: "center",
             padding: "1.25rem 1.25rem 3rem",
-            background: "linear-gradient(180deg, rgba(0,0,0,0.7), transparent)",
+            background:
+              "linear-gradient(180deg, rgba(0,0,0,0.75), rgba(0,0,0,0.55) 50%, transparent)",
           }}
         >
           <BackButton onBack={goBack} focusKey={BACK_FOCUS_KEY} />
@@ -720,7 +745,7 @@ export function PlaybackScreen({
               inset: "auto 0 0",
               padding: "2.5rem 1.25rem 1rem",
               background:
-                "linear-gradient(0deg, rgba(0,0,0,0.8), rgba(0,0,0,0.5) 55%, transparent)",
+                "linear-gradient(0deg, rgba(0,0,0,0.85), rgba(0,0,0,0.65) 65%, transparent)",
             }}
           >
             {!isLive && (

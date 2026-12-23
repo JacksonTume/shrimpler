@@ -204,6 +204,27 @@ describe("PlaybackScreen controls", () => {
     }
   });
 
+  it("shows the controls, not pauses, for a click where they were", async () => {
+    vi.useFakeTimers();
+    try {
+      const { pause, root } = playableVideo();
+      await settle();
+      const bar = [...root.querySelectorAll(".reef-player-chrome")].at(-1)!;
+      bar.getBoundingClientRect = () => new DOMRect(0, 600, 1000, 120);
+      act(() => vi.advanceTimersByTime(CONTROLS_IDLE_MS));
+      const picture = root.querySelector("[data-player-picture]")!;
+      fireEvent.click(picture, { clientX: 100, clientY: 660 });
+      expect(root.dataset["controls"]).toBe("true");
+      expect(pause).not.toHaveBeenCalled();
+
+      act(() => vi.advanceTimersByTime(CONTROLS_IDLE_MS));
+      fireEvent.click(picture, { clientX: 100, clientY: 300 });
+      expect(pause).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("offers another source, for the same item, when one can't be played", async () => {
     const onNavigate = renderPlayer(fakeCore());
     fireEvent(document.querySelector("video")!, new Event("error"));

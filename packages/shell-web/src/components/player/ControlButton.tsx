@@ -22,6 +22,8 @@ interface ControlButtonProps {
   focusKey?: string;
   pressed?: boolean;
   expanded?: boolean;
+  /** A dark disc behind the icon, for buttons that sit on the bare picture. */
+  backed?: boolean;
   /** Diameter in px. */
   size?: number;
   /** A short value beside the icon, e.g. "1.5×". */
@@ -38,6 +40,7 @@ export function ControlButton({
   focusKey,
   pressed,
   expanded,
+  backed = false,
   size = 44,
   value,
   alignEnd = false,
@@ -72,6 +75,7 @@ export function ControlButton({
           padding: value !== undefined ? "0 0.7rem" : 0,
           gap: "0.35rem",
           borderRadius: "var(--r-pill)",
+          background: backed ? "rgba(0, 0, 0, 0.55)" : undefined,
           color: pressed === true ? "var(--coral)" : "var(--sand)",
           fontSize: "var(--fs-small)",
           fontWeight: 600,
