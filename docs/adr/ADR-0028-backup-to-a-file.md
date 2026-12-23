@@ -25,8 +25,8 @@ rules out accounts and servers.
 5. **All or nothing.** The whole file is checked first, because one bad record
    can keep the app from starting. Only what the app needs is required; a wrong
    name or poster, which add-ons do send, is left out. Saving runs the same check,
-   so that a file that was saved can be restored. If it can't be stored, what was there is put
-   back.
+   so that a file that was saved can be restored; a title that can't be used is
+   left out of it. If a backup can't be stored, what was there is put back.
 6. **The format has a version.** A file from a newer version is refused. When a
    record changes in a way older files don't fit, `parseBackup` converts them.
 

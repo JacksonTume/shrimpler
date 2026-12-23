@@ -32,6 +32,8 @@ export interface UseBackupResult {
   restore(): Promise<void>;
   cancel(): void;
   isRestoring: boolean;
+  /** A backup was restored, and nothing else was done since. */
+  justRestored: boolean;
   /** How many times a backup was restored: what a screen shows of the stored
    *  settings is out of date when it changes. */
   restoreCount: number;
@@ -43,11 +45,13 @@ export function useBackup(reloadCore: () => Promise<void>): UseBackupResult {
   const storage = useCore().adapters.storage;
   const [backup, setBackup] = useState<Backup | null>(null);
   const [isRestoring, setIsRestoring] = useState(false);
+  const [justRestored, setJustRestored] = useState(false);
   const [restoreCount, setRestoreCount] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const createFile = useCallback(async () => {
     setError(null);
+    setJustRestored(false);
     const now = new Date();
     const date = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
       .map((part) => String(part).padStart(2, "0"))
@@ -70,6 +74,7 @@ export function useBackup(reloadCore: () => Promise<void>): UseBackupResult {
 
   const open = useCallback((text: string) => {
     setError(null);
+    setJustRestored(false);
     try {
       setBackup(parseBackup(text));
     } catch (cause) {
@@ -84,6 +89,7 @@ export function useBackup(reloadCore: () => Promise<void>): UseBackupResult {
       await restoreBackup(storage, backup);
       await reloadCore();
       setRestoreCount((n) => n + 1);
+      setJustRestored(true);
     } catch (cause) {
       showError(cause);
     } finally {
@@ -101,6 +107,7 @@ export function useBackup(reloadCore: () => Promise<void>): UseBackupResult {
     restore,
     cancel,
     isRestoring,
+    justRestored,
     restoreCount,
     error,
   };

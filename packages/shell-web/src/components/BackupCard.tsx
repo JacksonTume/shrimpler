@@ -97,7 +97,7 @@ export function BackupCard({ backup }: { backup: UseBackupResult }) {
 
   const status = isSaved
     ? labels.backupSaved
-    : backup.restoreCount > 0 && backup.error === null
+    : backup.justRestored
       ? labels.backupRestored
       : null;
 

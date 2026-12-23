@@ -180,6 +180,11 @@ const SECTIONS: readonly { prefix: string; read: Read }[] = [
 const sectionOf = (key: string) =>
   SECTIONS.find(({ prefix }) => key.startsWith(prefix));
 
+function readRecord(key: string, value: unknown): unknown {
+  const section = sectionOf(key);
+  return section?.read(value, key.slice(section.prefix.length));
+}
+
 async function readAll(storage: StorageAdapter): Promise<Fields> {
   const keys = (await storage.keys()).filter(
     (key) => sectionOf(key) !== undefined,
@@ -191,14 +196,21 @@ async function readAll(storage: StorageAdapter): Promise<Fields> {
 }
 
 /** The text of a backup file. It has the user's API keys and add-on links.
- *  Throws rather than make a file that couldn't be restored. */
+ *  Library records that can't be used are left out: one of them must not keep
+ *  the rest from being saved. Throws rather than make a file that couldn't be
+ *  restored for another reason. */
 export async function createBackup(
   storage: StorageAdapter,
   now: number = Date.now(),
 ): Promise<string> {
   const backup: Backup = {
     createdAt: new Date(now).toISOString(),
-    data: await readAll(storage),
+    data: Object.fromEntries(
+      Object.entries(await readAll(storage)).filter(
+        ([key, value]) =>
+          !key.startsWith("library/") || readRecord(key, value) !== undefined,
+      ),
+    ),
   };
   const text = JSON.stringify({ format: FORMAT, version: VERSION, ...backup });
   parseBackup(text);
@@ -231,9 +243,8 @@ export function parseBackup(text: string): Backup {
   }
   const known: Fields = {};
   for (const [key, value] of Object.entries(data)) {
-    const section = sectionOf(key);
-    if (section === undefined) continue; // not ours to write
-    const record = section.read(value, key.slice(section.prefix.length));
+    if (sectionOf(key) === undefined) continue; // not ours to write
+    const record = readRecord(key, value);
     if (record === undefined) throw new BackupError("invalid");
     known[key] = record;
   }

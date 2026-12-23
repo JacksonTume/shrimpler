@@ -127,6 +127,10 @@ describe("SettingsScreen", () => {
     expect(reloadCore).toHaveBeenCalled();
     expect(await storage.get("settings:hideWatched")).toBeNull();
     await screen.findByDisplayValue("from-backup");
+
+    choose(text);
+    await screen.findByRole("dialog");
+    expect(screen.queryByText(labels.backupRestored)).toBeNull();
   });
 
   it("shows the provider status", () => {
