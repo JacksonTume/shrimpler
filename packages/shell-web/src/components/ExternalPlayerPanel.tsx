@@ -70,7 +70,7 @@ export function ExternalPlayerPanel({
         {labels.externalPlayerUntracked}
       </p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem" }}>
-        <Button focusKey={OPEN_FOCUS_KEY} onPress={open}>
+        <Button focusKey={OPEN_FOCUS_KEY} ignoreHeldEnter onPress={open}>
           {ACTION[target.route]}
         </Button>
         <Button variant="ghost" onPress={() => void copy()}>

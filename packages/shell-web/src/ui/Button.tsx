@@ -52,6 +52,9 @@ interface ButtonProps extends Omit<
   variant?: Variant;
   size?: Size;
   onPress?: () => void;
+  /** For a button that takes the focus as it appears: the Enter that opened it
+   *  may still be down, and must not press this one too. */
+  ignoreHeldEnter?: boolean;
   focusKey?: string;
   saveLastFocusedChild?: boolean;
   fullWidth?: boolean;
@@ -63,6 +66,7 @@ export function Button({
   variant = "primary",
   size = "md",
   onPress,
+  ignoreHeldEnter = false,
   focusKey,
   saveLastFocusedChild,
   fullWidth,
@@ -74,10 +78,11 @@ export function Button({
   const { ref, focused, focusSelf } = useFocusable<object, HTMLButtonElement>({
     focusKey,
     saveLastFocusedChild,
-    // One press, one action: a held key must not go on to press whatever takes
-    // the focus next.
     onEnterPress: (_props, details) => {
-      if (disabled !== true && !isHeldEnter(details)) onPress?.();
+      if (disabled === true || (ignoreHeldEnter && isHeldEnter(details))) {
+        return;
+      }
+      onPress?.();
     },
   });
   return (

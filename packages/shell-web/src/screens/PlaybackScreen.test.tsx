@@ -305,6 +305,40 @@ describe("PlaybackScreen controls", () => {
     expect(createObjectURL).toHaveBeenCalledOnce();
   });
 
+  it("keeps shifting subtitles while Enter is held", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:subtitles");
+    URL.revokeObjectURL = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response("1\n00:00:01,000 --> 00:00:02,000\nHello\n"),
+        ),
+      ),
+    );
+    renderPlayer(
+      fakeCore([{ id: "1", lang: "en", url: "https://subs.example/1.srt" }]),
+    );
+    await settle();
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+    );
+    fireEvent.click(await screen.findByRole("radio", { name: /English/ }));
+    const later = await screen.findByRole("button", {
+      name: labels.subtitlesLater,
+    });
+    await settle();
+    act(() => later.focus());
+    await waitFor(() => expect(later.dataset["focused"]).toBe("true"));
+    const enter = { key: "Enter", code: "Enter", keyCode: 13 };
+    for (let i = 0; i < 3; i++) {
+      fireEvent.keyDown(window, { ...enter, repeat: i > 0 });
+      await settle();
+    }
+    fireEvent.keyUp(window, enter);
+    expect(screen.getByText(/1\.5/)).toBeDefined();
+  });
+
   it("offers another player when the source can't be played here", async () => {
     renderPlayer(fakeCore());
     fireEvent(document.querySelector("video")!, new Event("error"));

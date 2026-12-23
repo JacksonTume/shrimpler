@@ -33,8 +33,8 @@ This lives in `shell-web`: it is about what browsers allow (ADR-0001).
 - The file and the copied link hold the resolved link, which may work for anyone
   who has it until the debrid service expires it.
 - On iPhone and iPad, other players are reached only through Copy link.
-- Request headers a source needs are not passed on. No add-on source sets any
-  today.
+- Request headers a source needs are not passed on. Only IPTV sources can carry
+  them today, and IPTV is off by default.
 - The position and subtitles are not handed over.
 
 ## Alternatives considered
