@@ -4,7 +4,8 @@
 // StorageAdapter, and applied by rebuilding the core (reloadCore, from the
 // composition root). TMDB is a metadata provider (presentation data only, §5.1)
 // and debrid services are stream resolvers — naming them is neutrality-safe.
-// Also whether watched titles are hidden (ADR-0027) and backups (ADR-0028). Copy routes through labels.
+// Also whether watched titles are hidden (ADR-0027) and backups (ADR-0028).
+// Copy routes through labels.
 
 import { useEffect } from "react";
 import type { FormEvent, ReactNode } from "react";

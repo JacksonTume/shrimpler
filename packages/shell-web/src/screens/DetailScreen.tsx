@@ -83,10 +83,6 @@ function EpisodesSection({
   const seasons = seasonsOf(episodes);
   const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
 
-  useEffect(() => {
-    setSelectedSeason(null);
-  }, [episodes]);
-
   const activeSeason = selectedSeason ?? seasons[0] ?? null;
   const visible =
     activeSeason === null

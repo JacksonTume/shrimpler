@@ -120,11 +120,6 @@ describe("backup", () => {
   it.each([
     ["an add-on without a manifest", "addons/installed", [{ enabled: true }]],
     ["add-ons that aren't a list", "addons/installed", {}],
-    [
-      "a title under the wrong key",
-      "library/saved/movie/tt3",
-      MINE["library/saved/movie/tt2"],
-    ],
     ["a key that isn't text", "settings:tmdbApiKey", {}],
   ])("refuses %s, and to make such a file", async (_what, key, value) => {
     const text = fileWith({ [key]: value });
@@ -160,6 +155,20 @@ describe("backup", () => {
       "library/watched/movie/tt1": MINE["library/watched/movie/tt1"],
       "library/saved/movie/tt2": MINE["library/saved/movie/tt2"],
     });
+  });
+
+  it("saves the rest when a title can't be used, but refuses it in a file", async () => {
+    const broken = {
+      "library/saved/movie/tt3": MINE["library/saved/movie/tt2"],
+      "library/cw/tt8": { ...MINE["library/cw/tt9"], id: "tt8", playableId: 1 },
+    };
+    const { storage } = memoryStorage({ ...MINE, ...broken });
+    expect(parseBackup(await createBackup(storage)).data).toEqual(MINE);
+    for (const [key, value] of Object.entries(broken)) {
+      expect(reasonOf(() => parseBackup(fileWith({ [key]: value })))).toBe(
+        "invalid",
+      );
+    }
   });
 
   it("restores an add-on as if it was just added", () => {
