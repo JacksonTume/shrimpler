@@ -9,6 +9,7 @@
 // core builds no IPTV addon for them to browse.
 
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
+import { isUpNext } from "@shrimpler/core";
 import { labels, useContinueWatching } from "@shrimpler/shared-ui";
 import {
   Button,
@@ -41,7 +42,7 @@ function ContinueWatchingRail({ onNavigate }: NavigationProps) {
           <PosterCard
             title={`${item.name ?? item.id}${episodeTag(item)}`}
             poster={item.poster}
-            progress={progressFraction(item)}
+            progress={isUpNext(item) ? undefined : progressFraction(item)}
             onPress={() =>
               onNavigate({ screen: "detail", id: item.id, type: item.type })
             }

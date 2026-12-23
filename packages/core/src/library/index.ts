@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Spec §3 — Library/state: continue-watching (ADR-0014), watch history
 // (ADR-0024) and saved titles (ADR-0025). Persisted via the injected StorageAdapter.
-export { createLibrary } from "./create-library";
+export { createLibrary, isUpNext } from "./create-library";
 export type {
   Library,
   LibraryDeps,

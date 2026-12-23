@@ -88,6 +88,20 @@ describe("HomeScreen continue-watching", () => {
     });
   });
 
+  it("marks an episode that is next, without a progress bar", async () => {
+    renderHome(
+      [
+        entry({ id: "tt1", name: "A Film" }),
+        entry({ id: "tt2", type: "series", name: "A Show", positionSec: 0 }),
+      ],
+      vi.fn(),
+    );
+    const started = await screen.findByRole("button", { name: /^A Film/ });
+    expect(started.textContent).not.toContain(labels.upNext);
+    const next = screen.getByText("A Show").closest("button");
+    expect(next?.textContent).toContain(labels.upNext);
+  });
+
   it("resumes a series at its episode", async () => {
     const onNavigate = vi.fn();
     renderHome(

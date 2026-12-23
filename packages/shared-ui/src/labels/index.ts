@@ -25,10 +25,11 @@ export const labels = {
   homeLiveGroup: "Live TV",
   homeLiveHint: "Browse live channels, movies, and series from your playlists.",
 
-  // Continue-watching row on the home screen (§10 step 8, ADR-0014). Populated
+  // Continue-watching row on the home screen (§10 step 8, ADR-0014, ADR-0026). Populated
   // from local watch progress; empty until the user has played something.
   continueWatching: "Continue watching",
   removeFromContinue: "Remove",
+  upNext: "Up next",
 
   // Watch history (ADR-0024). Filled in by finishing something, or by hand.
   historyTitle: "Watch history",
