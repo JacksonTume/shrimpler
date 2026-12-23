@@ -104,8 +104,10 @@ services are not wanted. Each item lands as its own PR.
 - [x] Skip intro and outro
       (2026-12-23, [ADR-0032](adr/ADR-0032-skip-intros-with-introdb.md)). **Still
       open:** whether IntroDB answers a browser (CORS) is unconfirmed
-- [ ] Subtitle size, colour and position
-- [ ] Second-choice subtitle and audio languages; automatic forced subtitles
+- [x] Subtitle size, colour and position
+      (2026-12-23, [ADR-0033](adr/ADR-0033-subtitle-look-and-languages.md))
+- [x] Second-choice subtitle and audio languages; automatic forced subtitles
+      (2026-12-23, ADR-0033)
 - [ ] Picture-in-picture, media keys and crop to fill
 - [ ] Automatic subtitle sync
 

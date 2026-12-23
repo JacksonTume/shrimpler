@@ -37,3 +37,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0030](ADR-0030-source-preferences.md)                | Source preferences: a quality to list first, and words that hide     |
 | [ADR-0031](ADR-0031-carry-on-with-the-same-source.md)     | The next episode carries on with the same source                     |
 | [ADR-0032](ADR-0032-skip-intros-with-introdb.md)          | Skipping intros and recaps with times from IntroDB                   |
+| [ADR-0033](ADR-0033-subtitle-look-and-languages.md)       | How subtitles look, second-choice languages, forced subtitles        |

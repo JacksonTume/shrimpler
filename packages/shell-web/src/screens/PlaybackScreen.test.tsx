@@ -21,6 +21,7 @@ import {
 import type { Core, EpisodeSegments, PlayableSource } from "@shrimpler/core";
 import {
   destroyFocusEngine,
+  handleBack,
   initBackHandling,
   initFocusEngine,
 } from "../focus";
@@ -186,6 +187,162 @@ describe("PlaybackScreen controls", () => {
       expect(button().getAttribute("aria-pressed")).toBe("true"),
     );
     expect(fetch).toHaveBeenLastCalledWith("https://subs.example/2.srt");
+  });
+
+  it("falls back to the language used before the last one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    const file = (lang: string) => ({
+      id: lang,
+      lang,
+      url: `https://subs.example/${lang}.srt`,
+    });
+    const isPicked = (name: RegExp) =>
+      screen.getByRole("radio", { name }).getAttribute("aria-checked");
+    const open = async (...subtitles: unknown[]) => {
+      cleanup();
+      playableVideo(fakeCore(subtitles));
+      await settle();
+      fireEvent.click(
+        screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+      );
+    };
+    await open(file("eng"), file("fra"));
+    fireEvent.click(screen.getByRole("radio", { name: /English/ }));
+    fireEvent.click(screen.getByRole("radio", { name: /French/ }));
+    await open(file("eng"), file("fra"));
+    expect(isPicked(/French/)).toBe("true");
+    await open(file("deu"), file("eng"));
+    expect(isPicked(/English/)).toBe("true");
+    await open(file("deu"));
+    expect(isPicked(new RegExp(labels.subtitlesOff))).toBe("true");
+  });
+
+  it("keeps the order of the languages when C turns subtitles off and on", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    const key = "shrimpler:player:subtitles";
+    const stored = { languages: ["fr", "en"], on: true };
+    window.localStorage.setItem(key, JSON.stringify(stored));
+    playableVideo(
+      fakeCore([{ id: "1", lang: "eng", url: "https://subs.example/1.srt" }]),
+    );
+    await settle();
+    await press("c");
+    expect(JSON.parse(window.localStorage.getItem(key)!)).toEqual({
+      ...stored,
+      on: false,
+    });
+    await press("c");
+    expect(JSON.parse(window.localStorage.getItem(key)!)).toEqual(stored);
+  });
+
+  it("waits for the file's own subtitles before the second choice", async () => {
+    window.localStorage.setItem(
+      "shrimpler:player:subtitles",
+      JSON.stringify({ languages: ["fr", "en"], on: true }),
+    );
+    renderPlayer(
+      fakeCore([{ id: "1", lang: "eng", url: "https://subs.example/1.srt" }]),
+    );
+    await settle(); // the add-ons have answered, the file has not
+    const french = {
+      id: "f",
+      kind: "subtitles",
+      language: "fr",
+      label: "",
+      mode: "disabled",
+    };
+    const video = document.querySelector("video")!;
+    Object.defineProperty(video, "textTracks", { value: [french] });
+    fireEvent(video, new Event("loadedmetadata"));
+    await settle();
+    expect(french.mode).toBe("showing");
+  });
+
+  describe("the language of the sound", () => {
+    const KEY = "shrimpler:player:audio";
+    const track = (id: string, language: string, enabled = false) => ({
+      id,
+      label: id,
+      language,
+      enabled,
+    });
+    async function playing(audioTracks: ReturnType<typeof track>[]) {
+      renderPlayer(fakeCore());
+      const video = document.querySelector("video")!;
+      Object.defineProperties(video, {
+        audioTracks: { value: audioTracks },
+        duration: { value: 1000 },
+        play: { value: () => Promise.resolve() },
+      });
+      fireEvent(video, new Event("loadedmetadata"));
+      await settle();
+      return () => audioTracks.find(({ enabled }) => enabled)?.id;
+    }
+    const remember = (...languages: string[]) =>
+      window.localStorage.setItem(KEY, JSON.stringify({ languages }));
+
+    it("is the one picked last, or the one before", async () => {
+      remember("ja", "fr");
+      const active = await playing([
+        track("English", "eng", true),
+        track("French", "fra"),
+      ]);
+      expect(active()).toBe("French");
+    });
+
+    it("stays on a track that is already in it", async () => {
+      remember("en");
+      const active = await playing([
+        track("Commentary", "eng"),
+        track("Main", "eng", true),
+      ]);
+      expect(active()).toBe("Main");
+    });
+
+    it("is remembered, unless the track has none", async () => {
+      await playing([track("One", "", true), track("Two", "")]);
+      const pick = async (name: string) => {
+        fireEvent.click(
+          screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+        );
+        fireEvent.click(await screen.findByRole("radio", { name }));
+      };
+      await pick("Two");
+      expect(window.localStorage.getItem(KEY)).toBeNull();
+      cleanup();
+      await playing([track("One", "eng", true), track("Two", "jpn")]);
+      await pick("Two");
+      expect(window.localStorage.getItem(KEY)).toContain("ja");
+    });
+  });
+
+  it("changes how subtitles look, remembers it, and goes back a menu", async () => {
+    renderPlayer(fakeCore());
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: labels.subtitleLook }));
+    const { size, colour } = labels.subtitleLookOptions;
+    fireEvent.click(screen.getByRole("radio", { name: size.large }));
+    fireEvent.click(screen.getByRole("radio", { name: colour.yellow }));
+    act(() => void handleBack());
+    screen.getByRole("dialog", { name: labels.subtitlesAndAudio });
+    // A click on the picture closes it altogether.
+    fireEvent.click(screen.getByRole("button", { name: labels.subtitleLook }));
+    fireEvent.click(document.querySelector("[data-player-picture]")!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    cleanup();
+    renderPlayer(fakeCore());
+    const { dataset } = document.querySelector("main")!;
+    expect(dataset["subtitleSize"]).toBe("large");
+    expect(dataset["subtitleColour"]).toBe("yellow");
   });
 
   it("plays and pauses from a click on the picture", () => {

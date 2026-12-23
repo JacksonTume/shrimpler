@@ -435,6 +435,93 @@ describe("Html5VideoPlayerAdapter addon subtitles", () => {
     adapter.destroy();
   });
 
+  it("moves subtitles and puts them back, but not ones with their own line", async () => {
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x") }),
+    );
+    const adapter = new Html5VideoPlayerAdapter({
+      fetchText: () => Promise.resolve("WEBVTT\n"),
+    });
+    const cue = (line: string | number) => ({
+      line,
+      snapToLines: true,
+      startTime: 0,
+      endTime: 1,
+    });
+    const plain = cue("auto");
+    const placed = cue(3);
+    // As in a browser: a track that is off has no cues.
+    const track = {
+      mode: "disabled",
+      get cues() {
+        return this.mode === "disabled" ? null : [plain, placed];
+      },
+    };
+    const create = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation((name: string) => {
+      const element = create(name);
+      if (name === "track") {
+        Object.defineProperty(element, "track", { value: track });
+      }
+      return element;
+    });
+    adapter.addExternalSubtitles([{ id: "x", label: "X", url: "u" }]);
+    adapter.setSubtitlePosition("higher"); // before the file is there
+    adapter.selectSubtitle("x");
+    await vi.waitFor(() => expect(track.mode).toBe("showing"));
+    adapter.element.querySelector("track")!.dispatchEvent(new Event("load"));
+    expect([plain.line, plain.snapToLines, placed.line]).toEqual([
+      62,
+      false,
+      3,
+    ]);
+    // Changed while off, it holds once they are on again.
+    adapter.selectSubtitle(null);
+    adapter.setSubtitlePosition("top");
+    adapter.selectSubtitle("x");
+    await vi.waitFor(() => expect(plain.line).toBe(3));
+    expect([plain.snapToLines, placed.line]).toEqual([false, 3]);
+    adapter.setSubtitlePosition("bottom");
+    expect([plain.line, placed.line]).toEqual(["auto", 3]);
+    adapter.destroy();
+  });
+
+  it("shows forced subtitles in the language of the sound while off", () => {
+    const adapter = new Html5VideoPlayerAdapter();
+    const track = (kind: string, language: string) => ({
+      kind,
+      language,
+      id: `${kind}-${language}`,
+      label: "",
+      mode: "disabled",
+    });
+    const english = track("forced", "en");
+    const french = track("forced", "fr");
+    const full = track("subtitles", "fr");
+    const sound = (language: string, enabled: boolean) => ({
+      id: language,
+      label: "",
+      language,
+      enabled,
+    });
+    Object.defineProperties(adapter.element, {
+      textTracks: { value: [english, french, full] },
+      audioTracks: { value: [sound("eng", true), sound("fra", false)] },
+    });
+    adapter.element.dispatchEvent(new Event("loadedmetadata"));
+    expect(adapter.getState().subtitleTracks).toHaveLength(1); // not in the menu
+    const modes = () => [english.mode, french.mode, full.mode];
+    expect(modes()).toEqual(["showing", "disabled", "disabled"]);
+    adapter.selectAudioTrack("fra");
+    expect(modes()).toEqual(["disabled", "showing", "disabled"]);
+    adapter.selectSubtitle(full.id);
+    expect(modes()).toEqual(["disabled", "disabled", "showing"]);
+    adapter.selectSubtitle(null);
+    expect(modes()).toEqual(["disabled", "showing", "disabled"]);
+    adapter.destroy();
+  });
+
   it("goes back to Off when the picked file can't be loaded", async () => {
     const adapter = new Html5VideoPlayerAdapter({
       fetchText: () => Promise.reject(new Error("CORS")),

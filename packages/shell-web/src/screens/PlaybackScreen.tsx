@@ -45,7 +45,8 @@ import {
 import { Timeline } from "../components/player/Timeline";
 import { Icon } from "../components/player/icons";
 import type { IconName } from "../components/player/icons";
-import { readSubtitlePreference } from "../players/player-prefs";
+import { readSubtitlePreference, SUBTITLE_LOOK } from "../players/player-prefs";
+import type { SubtitleLook } from "../players/player-prefs";
 import { usePlayback } from "../players/use-playback";
 import type { Playback } from "../players/use-playback";
 import { Badge, Button, Spinner } from "../ui";
@@ -63,7 +64,8 @@ const MENU_BUTTON_KEY = {
   speed: "PLAYER_SPEED",
   external: "PLAYER_EXTERNAL",
 } as const;
-type Menu = keyof typeof MENU_BUTTON_KEY;
+/** "look" opens from "tracks", and goes back to it. */
+type Menu = keyof typeof MENU_BUTTON_KEY | "look";
 
 /** Offer the next episode this many seconds before the end. */
 const NEXT_EPISODE_LEAD_SEC = 90;
@@ -340,12 +342,13 @@ export function PlaybackScreen({
 
   const closeMenu = useCallback(() => {
     if (menu !== null) {
+      const button = MENU_BUTTON_KEY[menu === "look" ? "tracks" : menu];
       // A mouse leaves no focus behind: the arrow keys go back to skipping.
-      void setFocus(input === "keys" ? MENU_BUTTON_KEY[menu] : homeFocusKey);
+      void setFocus(input === "keys" ? button : homeFocusKey);
     }
     setMenu(null);
   }, [menu, input, homeFocusKey]);
-  const toggleMenu = (which: Menu): void => {
+  const toggleMenu = (which: keyof typeof MENU_BUTTON_KEY): void => {
     if (menu === which) closeMenu();
     else setMenu(which);
   };
@@ -361,15 +364,16 @@ export function PlaybackScreen({
       showFlash("subtitles", labels.subtitlesOff);
       return;
     }
-    const preferred = readSubtitlePreference().language;
+    const preferred = readSubtitlePreference().languages;
     const groups = groupSubtitles(
       subtitleTracks,
       preferred,
       navigator.language,
     );
-    const group = groups.find((g) => g.code === preferred);
-    if (group !== undefined) {
-      pickSubtitle(group.tracks[0]!);
+    // The preferred ones lead, if there are any.
+    const group = groups[0];
+    if (group !== undefined && preferred.includes(group.code)) {
+      pickSubtitle(group.tracks[0]!, false);
       showFlash("subtitles", group.name);
     } else {
       setMenu("tracks"); // no language known yet: let them choose
@@ -384,7 +388,13 @@ export function PlaybackScreen({
   ]);
 
   // Back closes an open menu before it leaves the player.
-  useBackHandler(menu !== null ? closeMenu : goBack);
+  useBackHandler(
+    menu === "look"
+      ? () => setMenu("tracks")
+      : menu !== null
+        ? closeMenu
+        : goBack,
+  );
 
   // ---- Focus -------------------------------------------------------------
 
@@ -632,6 +642,9 @@ export function PlaybackScreen({
         className="reef-player"
         data-controls={visible}
         data-input={input}
+        data-subtitle-size={playback.subtitleLook.size}
+        data-subtitle-colour={playback.subtitleLook.colour}
+        data-subtitle-position={playback.subtitlePosition}
         onPointerMove={onPointerMove}
         onPointerDownCapture={(event) => {
           pointerType.current = event.pointerType;
@@ -979,7 +992,7 @@ export function PlaybackScreen({
                   hint="C"
                   focusKey={MENU_BUTTON_KEY.tracks}
                   pressed={activeSubtitle !== null}
-                  expanded={menu === "tracks"}
+                  expanded={menu === "tracks" || menu === "look"}
                   onPress={() => toggleMenu("tracks")}
                 />
               )}
@@ -1020,7 +1033,10 @@ export function PlaybackScreen({
           </div>
         )}
 
-        {menu === "tracks" && <TracksMenu playback={playback} />}
+        {menu === "tracks" && (
+          <TracksMenu playback={playback} onLook={() => setMenu("look")} />
+        )}
+        {menu === "look" && <LookMenu playback={playback} />}
         {menu === "external" && source.url !== undefined && (
           <PlayerMenu title={labels.externalPlayer}>
             <div style={{ padding: "0.75rem" }}>
@@ -1180,10 +1196,16 @@ function Card({
 }
 
 /** Subtitles by language (then version), their timing, and audio tracks. */
-function TracksMenu({ playback }: { playback: Playback }) {
+function TracksMenu({
+  playback,
+  onLook,
+}: {
+  playback: Playback;
+  onLook: () => void;
+}) {
   const { subtitleTracks, activeSubtitle, audioTracks, activeAudio } = playback;
   // Fixed while the menu is open, so picking a language doesn't reorder it.
-  const [preferred] = useState(() => readSubtitlePreference().language);
+  const [preferred] = useState(() => readSubtitlePreference().languages);
   const languages = useMemo(
     () => groupSubtitles(subtitleTracks, preferred, navigator.language),
     [subtitleTracks, preferred],
@@ -1202,7 +1224,7 @@ function TracksMenu({ playback }: { playback: Playback }) {
               id={`audio-${track.id}`}
               label={track.label}
               selected={track.id === activeAudio}
-              onPick={() => playback.pickAudio(track.id)}
+              onPick={() => playback.pickAudio(track)}
             />
           ))}
         </MenuSection>
@@ -1271,12 +1293,66 @@ function TracksMenu({ playback }: { playback: Playback }) {
           );
         })}
       </MenuSection>
-      {playback.subtitleDelay !== null && (
-        <DelayRow
-          delaySec={playback.subtitleDelay}
-          onChange={playback.setSubtitleDelay}
-        />
-      )}
+      {/* After the list, so it doesn't push the options as it appears, and
+          pinned so a long list doesn't hide it. */}
+      <div
+        style={{
+          position: "sticky",
+          bottom: "-0.5rem",
+          margin: "0 -0.5rem -0.5rem",
+          padding: "0.6rem 1.25rem",
+          background: "var(--surface)",
+          borderTop: "1px solid var(--line)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "0.6rem",
+          fontSize: "var(--fs-small)",
+        }}
+      >
+        {playback.subtitleDelay !== null && (
+          <DelayRow
+            delaySec={playback.subtitleDelay}
+            onChange={playback.setSubtitleDelay}
+          />
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          ignoreHeldEnter
+          onPress={onLook}
+          fullWidth
+        >
+          {labels.subtitleLook}
+        </Button>
+      </div>
+    </PlayerMenu>
+  );
+}
+
+/** Size, colour and position; the subtitles on screen change along. */
+function LookMenu({ playback }: { playback: Playback }) {
+  const { subtitleLook, setSubtitleLook } = playback;
+  const section = <K extends keyof SubtitleLook>(part: K) => {
+    const names: Record<string, string> = labels.subtitleLookOptions[part];
+    return (
+      <MenuSection title={labels.subtitleLookParts[part]}>
+        {SUBTITLE_LOOK[part].map((option) => (
+          <MenuOption
+            key={option}
+            id={`look-${part}-${option}`}
+            label={names[option] ?? option}
+            selected={option === subtitleLook[part]}
+            onPick={() => setSubtitleLook({ ...subtitleLook, [part]: option })}
+          />
+        ))}
+      </MenuSection>
+    );
+  };
+  return (
+    <PlayerMenu title={labels.subtitleLook}>
+      {section("size")}
+      {section("colour")}
+      {section("position")}
     </PlayerMenu>
   );
 }
@@ -1292,20 +1368,7 @@ function DelayRow({
     <div
       role="group"
       aria-label={labels.subtitleTiming}
-      // After the list, so it doesn't push the options as it appears, and
-      // pinned so a long list doesn't hide it.
-      style={{
-        position: "sticky",
-        bottom: "-0.5rem",
-        margin: "0 -0.5rem -0.5rem",
-        background: "var(--surface)",
-        borderTop: "1px solid var(--line)",
-        display: "flex",
-        alignItems: "center",
-        gap: "0.5rem",
-        padding: "0.7rem 1.25rem",
-        fontSize: "var(--fs-small)",
-      }}
+      style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
     >
       <span style={{ flex: 1, color: "var(--sand-dim)" }}>
         {labels.subtitleTiming}
