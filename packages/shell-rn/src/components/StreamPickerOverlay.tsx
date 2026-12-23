@@ -6,14 +6,14 @@
 // play stays one screen deep. Copy routes through labels (ADR-0007).
 
 import { useCallback } from "react";
-import { labels, useStreamPicker } from "@shrimpler/shared-ui";
+import {
+  labels,
+  playbackIssueText,
+  sourceText,
+  useStreamPicker,
+} from "@shrimpler/shared-ui";
 import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
 import { Badge, Callout, Dialog, ListRow } from "../ui";
-
-/** A neutral one-line label for a candidate; never a hard-coded source name. */
-function streamLabel(source: PlayableSource): string {
-  return source.title ?? source.quality ?? labels.streamsTitle;
-}
 
 interface StreamPickerOverlayProps {
   id: ContentId;
@@ -30,8 +30,15 @@ export function StreamPickerOverlay({
   onClose,
   onPlay,
 }: StreamPickerOverlayProps) {
-  const { streams, isLoading, error, isResolving, resolveError, select } =
-    useStreamPicker(id, type);
+  const {
+    streams,
+    isLoading,
+    error,
+    isResolving,
+    resolveError,
+    select,
+    playbackIssue,
+  } = useStreamPicker(id, type);
 
   const onSelect = useCallback(
     async (source: PlayableSource): Promise<void> => {
@@ -55,19 +62,27 @@ export function StreamPickerOverlay({
       ) : streams.length === 0 ? (
         <Callout tone="muted">{labels.streamsEmpty}</Callout>
       ) : (
-        streams.map((source) => (
-          <ListRow
-            key={source.id}
-            testID={`stream-${source.id}`}
-            title={streamLabel(source)}
-            trailing={
-              source.cached === true ? (
-                <Badge tone="cached">⚡</Badge>
-              ) : undefined
-            }
-            onPress={() => void onSelect(source)}
-          />
-        ))
+        streams.map((source) => {
+          const { title, details } = sourceText(source);
+          const issue = playbackIssue(source);
+          const warning = issue === null ? undefined : playbackIssueText(issue);
+          return (
+            <ListRow
+              key={source.id}
+              testID={`stream-${source.id}`}
+              title={title}
+              subtitle={[warning, details]
+                .filter((part) => part !== undefined)
+                .join("\n")}
+              trailing={
+                source.cached === true ? (
+                  <Badge tone="cached">⚡</Badge>
+                ) : undefined
+              }
+              onPress={() => void onSelect(source)}
+            />
+          );
+        })
       )}
 
       {isResolving && <Callout tone="status">{labels.streamsLoading}</Callout>}

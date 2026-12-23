@@ -27,6 +27,7 @@ function createFakeService(
     resolveStream: vi.fn((s: PlayableSource) =>
       Promise.resolve({ ...s, url: "https://dl/x.mkv", cached: true }),
     ),
+    playbackIssue: vi.fn(() => null),
     ...overrides,
   };
 }

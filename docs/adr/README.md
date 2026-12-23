@@ -27,3 +27,4 @@ propose changes to one by opening a new superseding ADR, not by editing.
 | [ADR-0020](ADR-0020-web-subtitles-and-player-controls.md) | Web subtitles as native WebVTT tracks; player controls               |
 | [ADR-0021](ADR-0021-addon-management.md)                  | Add-on management: loose links, per-user settings, plain words       |
 | [ADR-0022](ADR-0022-player-interaction-model.md)          | Player interaction model: one behaviour across mouse, touch, remote  |
+| [ADR-0023](ADR-0023-rank-by-device-playback-support.md)   | Rank sources by what the device can play (extends ADR-0004)          |

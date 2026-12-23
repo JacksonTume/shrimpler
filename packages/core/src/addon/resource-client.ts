@@ -125,9 +125,14 @@ interface ProtocolStream {
   url?: string;
   infoHash?: string;
   fileIdx?: number;
-  title?: string;
-  name?: string;
-  behaviorHints?: { notWebReady?: boolean; bingeGroup?: string };
+  name?: unknown;
+  description?: unknown;
+  title?: unknown; // the older name for `description`
+  behaviorHints?: {
+    notWebReady?: boolean;
+    bingeGroup?: string;
+    filename?: unknown;
+  };
   subtitles?: unknown;
 }
 
@@ -141,6 +146,23 @@ function parseSubtitleTracks(value: unknown): SubtitleTrack[] {
       typeof s["url"] === "string" &&
       typeof s["lang"] === "string",
   );
+}
+
+function nonEmptyText(value: unknown): string | undefined {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text === "" ? undefined : text;
+}
+
+/** The stream's short name, then its details, one per line. Addons split what
+ *  matters (quality, size, codecs) between the two, so keep both. */
+function streamText(stream: ProtocolStream): string | undefined {
+  const name = nonEmptyText(stream.name);
+  const details =
+    nonEmptyText(stream.description) ?? nonEmptyText(stream.title);
+  if (name === undefined || details === undefined || name === details) {
+    return details ?? name;
+  }
+  return `${name}\n${details}`;
 }
 
 function toPlayableSource(
@@ -171,13 +193,14 @@ function toPlayableSource(
     magnet,
     infoHash: stream.infoHash,
     fileIdx: stream.fileIdx,
-    title: stream.title ?? stream.name,
+    title: streamText(stream),
     behaviorHints:
       stream.behaviorHints === undefined
         ? undefined
         : {
             notWebReady: stream.behaviorHints.notWebReady,
             bingeGroup: stream.behaviorHints.bingeGroup,
+            filename: nonEmptyText(stream.behaviorHints.filename),
           },
     subtitles: parseSubtitleTracks(stream.subtitles),
     source: addonId,

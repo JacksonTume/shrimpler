@@ -12,6 +12,7 @@ import type { MetadataProvider, MetadataResolver } from "./metadata/resolver";
 import { createMetadataResolver } from "./metadata/create-resolver";
 import { createTtlCache } from "./cache";
 import type { DebridProvider } from "./debrid/index";
+import type { CanPlayCodec } from "./ranking/index";
 import { createStreamService } from "./streams/index";
 import type { StreamService } from "./streams/index";
 import { createLibrary } from "./library/index";
@@ -60,6 +61,9 @@ export interface CoreDependencies {
   /** Injectable clock (default Date.now); threaded to the IPTV cache/refresh. */
   now?: () => number;
   playerFactory?: () => PlayerAdapter;
+  /** Which formats the shell's player supports; ranks and flags sources
+   *  (ADR-0023). Omit it when the player isn't the limit. */
+  canPlayCodec?: CanPlayCodec;
   providers?: MetadataProvider[];
   /** Debrid resolver (§6.4, ADR-0013). Undefined until the shell supplies a
    *  user token; a single provider in v1 (Real-Debrid). */
@@ -163,6 +167,7 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     addons,
     metadata,
     debrid: deps.debrid,
+    canPlayCodec: deps.canPlayCodec,
   });
   const discovery = createDiscoveryService({ addons });
   const library = createLibrary({ storage: deps.storage });

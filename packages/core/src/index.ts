@@ -62,7 +62,12 @@ export type {
   AddonInstallErrorReason,
   AddonEngineTimeouts,
 } from "./addon/index";
-export { rankStreams, parseResolution } from "./ranking/index";
+export {
+  rankStreams,
+  parseResolution,
+  findPlaybackIssue,
+} from "./ranking/index";
+export type { CanPlayCodec, MediaCodec, PlaybackIssue } from "./ranking/index";
 export { createStreamService } from "./streams/index";
 export type { StreamService, StreamServiceDeps } from "./streams/index";
 export { createLibrary } from "./library/index";

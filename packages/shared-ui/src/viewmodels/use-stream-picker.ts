@@ -8,7 +8,12 @@
 // Plain React state, core via useCore() (ADR-0011).
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
+import type {
+  ContentId,
+  MediaType,
+  PlayableSource,
+  PlaybackIssue,
+} from "@shrimpler/core";
 import { labels } from "../labels/index";
 import { useCore } from "../context/core-context";
 
@@ -31,6 +36,8 @@ export interface UseStreamPickerResult {
    * `resolveError` is set. A double-submit is ignored while one is in flight.
    */
   select(source: PlayableSource): Promise<PlayableSource | null>;
+  /** What this device probably can't play in a candidate, or null (ADR-0023). */
+  playbackIssue(source: PlayableSource): PlaybackIssue | null;
 }
 
 /** A torrent candidate needs debrid; a direct-url one does not. */
@@ -119,6 +126,11 @@ export function useStreamPicker(
     [streamService, hasDebrid],
   );
 
+  const playbackIssue = useCallback(
+    (source: PlayableSource) => streamService.playbackIssue(source),
+    [streamService],
+  );
+
   return {
     streams,
     isLoading,
@@ -127,5 +139,6 @@ export function useStreamPicker(
     isResolving,
     resolveError,
     select,
+    playbackIssue,
   };
 }

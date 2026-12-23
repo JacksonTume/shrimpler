@@ -439,6 +439,35 @@ describe("streams", () => {
     ]);
   });
 
+  it("keeps the name and the details, from description or the older title", async () => {
+    const { engine } = await engineWith({
+      [MOVIES_URL]: { body: MOVIES_MANIFEST },
+      "https://movies.example/stream/movie/tt1.json": {
+        body: {
+          streams: [
+            {
+              name: "Addon",
+              description: "A.Film.2160p.DTS\n8 GB",
+              title: "old",
+              url: "https://cdn/a.mkv",
+              behaviorHints: { filename: "A.Film.mkv" },
+            },
+            { name: "Addon", title: "1080p", url: "https://cdn/b.mkv" },
+            { name: "720p", url: "https://cdn/c.mkv" },
+          ],
+        },
+      },
+    });
+    await engine.install(MOVIES_URL);
+    const streams = await engine.getStreams("tt1", "movie");
+    expect(streams.map((s) => s.title)).toEqual([
+      "Addon\nA.Film.2160p.DTS\n8 GB",
+      "Addon\n1080p",
+      "720p",
+    ]);
+    expect(streams[0]?.behaviorHints?.filename).toBe("A.Film.mkv");
+  });
+
   it("marks tv/channel streams as live", async () => {
     const tvManifest = {
       id: "org.tv",

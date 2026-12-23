@@ -12,7 +12,9 @@ export interface PlayableSource {
   infoHash?: string;
   fileIdx?: number; // file index within a multi-file torrent
 
-  title?: string; // human label ("1080p BluRay", "Channel 4 HD")
+  // Human label ("1080p BluRay", "Channel 4 HD"). The first line is the name;
+  // any further lines are details.
+  title?: string;
   quality?: string; // "2160p" | "1080p" | ...
   headers?: Record<string, string>; // required request headers (some IPTV/CDN)
   drm?: DrmConfig; // reserved; v1 = undefined
@@ -21,6 +23,7 @@ export interface PlayableSource {
   behaviorHints?: {
     notWebReady?: boolean; // codec/container unlikely to play in <video>
     bingeGroup?: string;
+    filename?: string; // often the only place the codecs are named
   };
 
   // ranking signals (populated by resolver/ranking layer)

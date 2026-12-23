@@ -9,6 +9,8 @@
 import type { AddonEngine } from "../addon/engine";
 import type { DebridProvider } from "../debrid/provider";
 import type { MetadataResolver } from "../metadata/resolver";
+import { findPlaybackIssue } from "../ranking/playback-support";
+import type { CanPlayCodec, PlaybackIssue } from "../ranking/playback-support";
 import { rankStreams } from "../ranking/stream-rank";
 import type { ContentId, MediaType } from "../types/ids";
 import type { PlayableSource } from "../types/sources";
@@ -28,6 +30,8 @@ export interface StreamService {
    * torrent, or resolution fails.
    */
   resolveStream(source: PlayableSource): Promise<PlayableSource | null>;
+  /** What this device probably can't play in a candidate, or null (ADR-0023). */
+  playbackIssue(source: PlayableSource): PlaybackIssue | null;
 }
 
 export interface StreamServiceDeps {
@@ -35,10 +39,12 @@ export interface StreamServiceDeps {
   metadata: Pick<MetadataResolver, "resolveStreamId">;
   /** Undefined until the shell supplies a debrid token. */
   debrid?: DebridProvider;
+  /** Undefined when the shell's player isn't limited to known formats. */
+  canPlayCodec?: CanPlayCodec;
 }
 
 export function createStreamService(deps: StreamServiceDeps): StreamService {
-  const { addons, metadata, debrid } = deps;
+  const { addons, metadata, debrid, canPlayCodec } = deps;
 
   /** Overlay the debrid instant-availability signal onto sources (non-mutating,
    *  best-effort — a failed check must not drop the list, ADR-0004). */
@@ -76,7 +82,7 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
         return [];
       }
       const sources = await addons.getStreams(streamId, type);
-      return rankStreams(await annotateCached(sources));
+      return rankStreams(await annotateCached(sources), canPlayCodec);
     },
 
     async resolveStream(
@@ -103,6 +109,12 @@ export function createStreamService(deps: StreamServiceDeps): StreamService {
         return null;
       }
       return { ...source, url: resolved.url, cached: resolved.cached };
+    },
+
+    playbackIssue(source: PlayableSource): PlaybackIssue | null {
+      return canPlayCodec === undefined
+        ? null
+        : findPlaybackIssue(source, canPlayCodec);
     },
   };
 }
