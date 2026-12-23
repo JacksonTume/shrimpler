@@ -8,7 +8,8 @@
 //   Mouse     click = play/pause, double-click = full screen, bar = seek
 //   Touch     tap = show/hide controls, double-tap a side = skip 10 s
 //   Keys/TV   Left/Right = skip, Enter = play/pause, Up/Down = the buttons
-//   Keyboard  Space/K play, J/L skip, M mute, -/+ volume, C subtitles, F full screen
+//   Keyboard  Space/K play, J/L skip, M mute, -/+ volume, C subtitles, S skip intro,
+//             F full screen
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, PointerEvent } from "react";
@@ -22,9 +23,15 @@ import {
   useAutoNext,
   useControlsVisibility,
   useSeeker,
+  useSegments,
 } from "@shrimpler/shared-ui";
 import { isStandInClip } from "@shrimpler/core";
-import type { ContentId, MediaType, PlayableSource } from "@shrimpler/core";
+import type {
+  ContentId,
+  MediaType,
+  PlayableSource,
+  Segment,
+} from "@shrimpler/core";
 import { FocusContext, setFocus, useBackHandler, useFocusable } from "../focus";
 import { isEditableTarget } from "../focus/engine";
 import { BackButton } from "../components/BackButton";
@@ -257,6 +264,28 @@ export function PlaybackScreen({
     [muted, volume, setVolume, showFlash],
   );
 
+  // The recap or intro that is playing, up to where skipping it still helps.
+  const segments = useSegments(contentId, type);
+  const isInside = (segment: Segment | undefined): segment is Segment =>
+    segment !== undefined &&
+    seekable &&
+    status !== "ended" &&
+    positionSec >= segment.startSec &&
+    positionSec < Math.min(segment.endSec, durationSec) - 1;
+  const skippable = isInside(segments.recap)
+    ? { label: labels.skipRecap, toSec: segments.recap.endSec }
+    : isInside(segments.intro)
+      ? { label: labels.skipIntro, toSec: segments.intro.endSec }
+      : null;
+  const skipToSec = skippable?.toSec;
+  const { seek } = playback;
+  const skipSegment = useCallback(() => {
+    if (skipToSec === undefined) return;
+    cancelSeek();
+    seek(skipToSec);
+    showFlash("next");
+  }, [skipToSec, cancelSeek, seek, showFlash]);
+
   const toggleMute = useCallback(() => {
     // Unmuting at zero volume would stay silent: bring it back up.
     if (muted || volume === 0) setVolume(volume === 0 ? 0.5 : volume);
@@ -410,6 +439,7 @@ export function PlaybackScreen({
         m: toggleMute,
         f: toggleFullscreen,
         c: toggleSubtitles,
+        s: skipSegment,
         "-": () => changeVolume(-VOLUME_STEP),
         "+": () => changeVolume(VOLUME_STEP),
         "=": () => changeVolume(VOLUME_STEP),
@@ -439,6 +469,7 @@ export function PlaybackScreen({
     toggleMute,
     toggleFullscreen,
     toggleSubtitles,
+    skipSegment,
     changeVolume,
   ]);
 
@@ -518,9 +549,18 @@ export function PlaybackScreen({
     !isStandInClip(durationSec) &&
     next?.screen === "detail" &&
     next.follow !== undefined;
-  const nearEnd =
-    seekable && !isEnded && durationSec - positionSec <= NEXT_EPISODE_LEAD_SEC;
+  // From the credits where they are known. Times that can't be right for this
+  // file (another cut, say) are left aside.
+  const creditsSec = segments.outro?.startSec ?? 0;
+  const nextFromSec =
+    creditsSec > durationSec / 2 && creditsSec < durationSec
+      ? creditsSec
+      : durationSec - NEXT_EPISODE_LEAD_SEC;
+  const nearEnd = seekable && !isEnded && positionSec >= nextFromSec;
   const showNext = next !== undefined && nearEnd;
+  // For a while, and after that along with the controls.
+  const skipIsNew = useBriefly(skippable !== null, NOTE_MS);
+  const showSkip = skippable !== null && (skipIsNew || visible);
   const showResumed =
     useBriefly(playback.resumedAt !== null, NOTE_MS) && !resumeDismissed;
   // From when it starts to play: a slow source would use the time up.
@@ -796,6 +836,16 @@ export function PlaybackScreen({
                 </span>
               )}
             </div>
+            {showSkip && (
+              <Button
+                variant="subtle"
+                onPress={skipSegment}
+                style={{ pointerEvents: "auto", boxShadow: "var(--shadow)" }}
+              >
+                {skippable.label}
+                <Icon name="next" size={18} />
+              </Button>
+            )}
             {showNext && (
               <Button
                 onPress={() => {

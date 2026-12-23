@@ -129,5 +129,7 @@ export type { UseSourcePreferencesResult } from "./viewmodels/index";
 
 export { useAutoNext } from "./viewmodels/index";
 export type { UseAutoNextResult } from "./viewmodels/index";
+export { useSegments, useSkipSegments } from "./viewmodels/index";
+export type { UseSkipSegmentsResult } from "./viewmodels/index";
 export { useBackup } from "./viewmodels/index";
 export type { UseBackupResult } from "./viewmodels/index";

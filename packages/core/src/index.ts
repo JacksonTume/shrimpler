@@ -70,6 +70,11 @@ export {
 } from "./ranking/index";
 export { canCarryOn, findSameSource } from "./ranking/index";
 export type { CanPlayCodec, MediaCodec, PlaybackIssue } from "./ranking/index";
+export type {
+  EpisodeSegments,
+  Segment,
+  SegmentService,
+} from "./segments/index";
 export {
   createStreamService,
   loadSourcePreferences,

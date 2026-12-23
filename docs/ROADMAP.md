@@ -101,7 +101,9 @@ services are not wanted. Each item lands as its own PR.
       (2026-12-23, [ADR-0031](adr/ADR-0031-carry-on-with-the-same-source.md))
 - [x] Explain why a source was picked, with one tap to change it (2026-12-23,
       ADR-0031)
-- [ ] Skip intro and outro
+- [x] Skip intro and outro
+      (2026-12-23, [ADR-0032](adr/ADR-0032-skip-intros-with-introdb.md)). **Still
+      open:** whether IntroDB answers a browser (CORS) is unconfirmed
 - [ ] Subtitle size, colour and position
 - [ ] Second-choice subtitle and audio languages; automatic forced subtitles
 - [ ] Picture-in-picture, media keys and crop to fill
