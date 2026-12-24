@@ -246,6 +246,9 @@ interface PlayableSource {
   behaviorHints?: {
     notWebReady?: boolean; // codec/container unlikely to play in <video>
     bingeGroup?: string;
+    filename?: string; // these three also find matching subtitles (ADR-0034)
+    videoHash?: string;
+    videoSize?: number;
   };
 
   // ranking signals (populated by resolver/ranking layer)
@@ -382,7 +385,11 @@ interface AddonEngine {
   ): Promise<MetaPreview[]>;
   getMeta(id: ContentId, type: MediaType): Promise<MetaDetail | null>;
   getStreams(id: ContentId, type: MediaType): Promise<PlayableSource[]>;
-  getSubtitles(id: ContentId, type: MediaType): Promise<SubtitleTrack[]>;
+  getSubtitles(
+    id: ContentId,
+    type: MediaType,
+    file?: VideoFile, // filename, videoHash, videoSize
+  ): Promise<SubtitleTrack[]>;
 }
 
 interface CatalogExtra {

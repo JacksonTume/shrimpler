@@ -7,7 +7,12 @@
 // (ADR-0011).
 
 import { useEffect, useState } from "react";
-import type { ContentId, MediaType, SubtitleTrack } from "@shrimpler/core";
+import type {
+  ContentId,
+  MediaType,
+  SubtitleTrack,
+  VideoFile,
+} from "@shrimpler/core";
 import { useCore } from "../context/core-context";
 
 export interface UseSubtitlesResult {
@@ -20,8 +25,11 @@ export function useSubtitles(
   contentId: ContentId,
   type: MediaType,
   enabled = true,
+  /** The file being played, to find subtitles timed for it (ADR-0034). */
+  file: VideoFile = {},
 ): UseSubtitlesResult {
   const { addons, metadata } = useCore();
+  const { filename, videoHash, videoSize } = file;
   const [tracks, setTracks] = useState<readonly SubtitleTrack[]>([]);
   const [isLoading, setIsLoading] = useState(enabled);
 
@@ -36,7 +44,11 @@ export function useSubtitles(
       try {
         const streamId = await metadata.resolveStreamId(contentId, type);
         if (streamId === null) return;
-        const found = await addons.getSubtitles(streamId, type);
+        const found = await addons.getSubtitles(streamId, type, {
+          filename,
+          videoHash,
+          videoSize,
+        });
         if (!ignore) setTracks(found);
       } catch {
         if (!ignore) setTracks([]);
@@ -47,7 +59,16 @@ export function useSubtitles(
     return () => {
       ignore = true;
     };
-  }, [addons, metadata, contentId, type, enabled]);
+  }, [
+    addons,
+    metadata,
+    contentId,
+    type,
+    enabled,
+    filename,
+    videoHash,
+    videoSize,
+  ]);
 
   return { tracks, isLoading };
 }

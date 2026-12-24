@@ -384,6 +384,19 @@ describe("PlaybackScreen controls", () => {
     expect(shaped(window.innerWidth * 1.5)["crop"]).toBe("true");
   });
 
+  it("does nothing to the picture on the end card", async () => {
+    const { video } = playableVideo();
+    Object.defineProperties(video, {
+      videoWidth: { value: window.innerWidth * 1.5 },
+      videoHeight: { value: window.innerHeight },
+    });
+    fireEvent(video, new Event("resize"));
+    await settle();
+    fireEvent(video, new Event("ended"));
+    await press("z");
+    expect(document.querySelector("main")!.dataset["crop"]).toBe("false");
+  });
+
   it("puts the picture in a window of its own where the browser can", async () => {
     const { video } = playableVideo();
     const button = (name: string) => screen.queryByRole("button", { name });

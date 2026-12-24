@@ -39,6 +39,8 @@ function memoryStorage(): StorageAdapter {
 
 interface Route {
   body?: unknown;
+  /** The request itself fails, or its body isn't JSON. */
+  fails?: "request" | "json";
   status?: number;
   delayMs?: number;
 }
@@ -55,8 +57,14 @@ function mockHttp(
       status,
       ok: status >= 200 && status < 300,
       text: () => Promise.resolve(JSON.stringify(body)),
-      json: <T>() => Promise.resolve(body as T),
+      json: <T>() =>
+        route?.fails === "json"
+          ? Promise.reject(new SyntaxError("Unexpected token '<'"))
+          : Promise.resolve(body as T),
     };
+    if (route?.fails === "request") {
+      return Promise.reject(new TypeError("Failed to fetch"));
+    }
     if (route?.delayMs !== undefined) {
       const delayMs = route.delayMs;
       return new Promise((resolve) => {
@@ -111,7 +119,7 @@ async function engineWith(
   routes: Record<string, Route>,
   options?: {
     storage?: StorageAdapter;
-    timeouts?: { streamMs?: number; catalogMs?: number };
+    timeouts?: { streamMs?: number; catalogMs?: number; subtitlesMs?: number };
     onError?: (error: AddonEngineError) => void;
     internalAddons?: InternalAddon[];
   },
@@ -540,6 +548,72 @@ describe("subtitles", () => {
       "https://subs/en.srt",
       "https://subs/de.srt",
     ]);
+  });
+});
+
+describe("subtitles for the file being played", () => {
+  const manifest = {
+    id: "org.subs",
+    version: "1.0.0",
+    name: "Subs",
+    resources: ["subtitles"],
+    types: ["movie"],
+  };
+  const PLAIN = "https://subs.example/subtitles/movie/tt1.json";
+  const FOR_FILE =
+    "https://subs.example/subtitles/movie/tt1/videoHash=8e245d9679d31e12&videoSize=700&filename=A%20Film%20%26%20more.mkv.json";
+  const file = {
+    filename: "A Film & more.mkv",
+    videoHash: "8e245d9679d31e12",
+    videoSize: 700,
+  };
+  const body = (id: string) => ({
+    subtitles: [{ id, lang: "en", url: `https://subs/${id}.srt` }],
+  });
+  async function ask(routes: Record<string, Route>, about?: typeof file) {
+    const { engine, http } = await engineWith(
+      {
+        "https://subs.example/manifest.json": { body: manifest },
+        ...routes,
+      },
+      { timeouts: { subtitlesMs: 50 } },
+    );
+    await engine.install("https://subs.example/manifest.json");
+    http.calls.length = 0;
+    const tracks = await engine.getSubtitles("tt1", "movie", about);
+    return { ids: tracks.map(({ id }) => id), calls: http.calls };
+  }
+
+  it("tells the addon which file it is", async () => {
+    const routes = {
+      [FOR_FILE]: { body: body("exact") },
+      [PLAIN]: { body: body("any") },
+    };
+    expect(await ask(routes, file)).toEqual({
+      ids: ["exact"],
+      calls: [FOR_FILE],
+    });
+    expect((await ask(routes)).calls).toEqual([PLAIN]);
+  });
+
+  it.each<[string, Route]>([
+    ["is missing", { status: 404 }],
+    ["can't be read", { fails: "request" }],
+    ["gives a web page", { fails: "json" }],
+  ])("asks again without it when that address %s", async (_what, route) => {
+    const routes = { [FOR_FILE]: route, [PLAIN]: { body: body("any") } };
+    expect(await ask(routes, file)).toEqual({
+      ids: ["any"],
+      calls: [FOR_FILE, PLAIN],
+    });
+  });
+
+  it("doesn't ask an addon again that takes too long", async () => {
+    const routes = {
+      [FOR_FILE]: { body: body("exact"), delayMs: 100 },
+      [PLAIN]: { body: body("any") },
+    };
+    expect(await ask(routes, file)).toEqual({ ids: [], calls: [FOR_FILE] });
   });
 });
 
