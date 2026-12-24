@@ -73,6 +73,13 @@ describe("createTtlCache", () => {
     expect(await cache.get("k")).toBe("ok");
   });
 
+  it("still answers when the value can't be stored", async () => {
+    const set = () => Promise.reject(new Error("full"));
+    const cache = createTtlCache({ storage: { ...memoryStorage(), set } });
+    const answer = cache.getOrCompute("k", 100, () => Promise.resolve(1));
+    expect(await answer).toBe(1);
+  });
+
   it("shares one compute between calls at the same time", async () => {
     const cache = createTtlCache({ storage: memoryStorage() });
     const compute = vi.fn(() => Promise.resolve(1));

@@ -63,6 +63,8 @@ export function useWatched({
       });
       try {
         await library.setWatched({ id, type, name, poster }, ids, watched);
+      } catch {
+        // Not stored (e.g. storage is full): the read below shows what is.
       } finally {
         changes.current.saving -= 1;
         if (changes.current.saving === 0) setVersion((v) => v + 1);

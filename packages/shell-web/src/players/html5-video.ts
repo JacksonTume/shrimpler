@@ -19,7 +19,7 @@
 //   Chromium behind a flag); elsewhere the list is empty and the picker hides.
 
 import { srtToVtt } from "@shrimpler/core";
-import { languageCode } from "@shrimpler/shared-ui";
+import { findLanguage } from "@shrimpler/shared-ui";
 import type {
   PlayableSource,
   PlayerAdapter,
@@ -326,7 +326,7 @@ export class Html5VideoPlayerAdapter implements PlayerAdapter {
     const match = !isOff
       ? undefined
       : sound !== undefined
-        ? forced.find((t) => languageCode(t.language) === languageCode(sound))
+        ? findLanguage(forced, sound, (track) => track.language)
         : forced.length === 1
           ? forced[0]
           : undefined;

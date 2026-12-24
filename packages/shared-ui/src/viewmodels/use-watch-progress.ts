@@ -57,15 +57,18 @@ export function useWatchProgress(
   const write = useCallback(
     (positionSec: number, durationSec: number): void => {
       lastWrittenRef.current = positionSec;
-      void library.recordProgress({
-        id,
-        titleId,
-        type,
-        positionSec,
-        durationSec,
-        name,
-        poster,
-      });
+      library
+        .recordProgress({
+          id,
+          titleId,
+          type,
+          positionSec,
+          durationSec,
+          name,
+          poster,
+        })
+        // Not stored (e.g. storage is full): the next write tries again.
+        .catch(() => undefined);
     },
     [library, id, titleId, type, name, poster],
   );

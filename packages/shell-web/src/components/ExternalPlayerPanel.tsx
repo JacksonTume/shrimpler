@@ -83,7 +83,27 @@ export function ExternalPlayerPanel({
           role={copied ? "status" : "alert"}
           style={{ marginBottom: 0 }}
         >
-          {copied ? labels.linkCopied : labels.linkNotCopied}
+          {copied ? (
+            labels.linkCopied
+          ) : (
+            <>
+              {labels.linkNotCopied}
+              <span
+                style={{
+                  display: "block",
+                  marginTop: "0.5rem",
+                  color: "var(--sand)",
+                  overflowWrap: "anywhere",
+                  // One tap or click takes all of it. The player turns
+                  // selecting off, and Safari only knows the prefixed name.
+                  userSelect: "all",
+                  WebkitUserSelect: "all",
+                }}
+              >
+                {url}
+              </span>
+            </>
+          )}
         </Callout>
       )}
     </div>

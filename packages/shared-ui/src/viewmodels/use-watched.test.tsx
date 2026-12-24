@@ -39,9 +39,8 @@ describe("useWatched", () => {
     const { result } = await renderWatched(() =>
       Promise.reject(new Error("full")),
     );
-    await act(() =>
-      result.current.setWatched(["tt9:1:2"], true).catch(() => {}),
-    );
+    // Screens don't wait for it, so it must not reject.
+    await act(() => result.current.setWatched(["tt9:1:2"], true));
     await waitFor(() =>
       expect([...result.current.watchedIds]).toEqual(["tt9:1:1"]),
     );

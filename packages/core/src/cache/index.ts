@@ -16,7 +16,8 @@ export interface TtlCache {
   /** The value, or null when missing or expired (expired entries are purged). */
   get<T>(key: string): Promise<T | null>;
   set<T>(key: string, value: T, ttlMs: number): Promise<void>;
-  /** get(); on a miss, compute → set → return. A rejected compute is not cached.
+  /** get(); on a miss, compute → set → return. A rejected compute is not cached,
+   *  and a value that can't be stored is still returned.
    *  Calls for the same key at the same time share one compute. */
   getOrCompute<T>(
     key: string,
@@ -74,7 +75,8 @@ export function createTtlCache(deps: TtlCacheDeps): TtlCache {
         }
         const value = await compute();
         const ttl = typeof ttlMs === "function" ? ttlMs(value) : ttlMs;
-        await cache.set(key, value, ttl);
+        // Not kept (e.g. storage is full): it is still the answer.
+        await cache.set(key, value, ttl).catch(() => undefined);
         return value;
       };
       const result = run().finally(() => pending.delete(key));

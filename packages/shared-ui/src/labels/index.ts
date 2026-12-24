@@ -353,7 +353,7 @@ export const labels = {
     "What you watch there isn't added to your history here.",
   copyLink: "Copy link",
   linkCopied: "Link copied.",
-  linkNotCopied: "The link could not be copied.",
+  linkNotCopied: "The link could not be copied. Select it here instead:",
   resumeEpisode: "Resume",
   // EPG now/next (§8.2, ADR-0015): current + next programme on a live channel
   // card. Guide data is user-source-supplied (XMLTV); a channel with no matched

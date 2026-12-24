@@ -127,6 +127,21 @@ describe("groupSubtitles", () => {
       ["English", ["1", "3"]],
     ]);
   });
+
+  it("puts other regions of a preferred language right after it", () => {
+    const tracks = ["ar", "en-GB", "pt-BR", "en"].map((lang) => ({
+      id: lang,
+      label: lang,
+      lang,
+    }));
+    const groups = groupSubtitles(tracks, ["en", "pt"]);
+    expect(groups.map(({ code }) => code)).toEqual([
+      "en",
+      "en-GB",
+      "pt-BR",
+      "ar",
+    ]);
+  });
 });
 
 describe("findPreferredTrack", () => {
@@ -143,6 +158,18 @@ describe("findPreferredTrack", () => {
     expect(find("de", "en")).toEqual(["1", 1]);
     expect(find("de")).toBeNull();
     expect(find()).toBeNull();
+  });
+
+  it("prefers the exact region, then the same language", () => {
+    const find = (langs: string[], ...languages: string[]) => {
+      const list = langs.map((lang) => ({ id: lang, label: lang, lang }));
+      const found = findPreferredTrack(list, languages);
+      return found && [found.track.id, found.choice, found.isExact];
+    };
+    expect(find(["en-US", "eng"], "en")).toEqual(["eng", 0, true]);
+    expect(find(["fr", "en-US"], "en", "fr")).toEqual(["en-US", 0, false]);
+    expect(find(["pob"], "pt-PT")).toEqual(["pob", 0, false]);
+    expect(find(["Commentary 2"], "commentary")).toBeNull();
   });
 });
 

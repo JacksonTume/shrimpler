@@ -39,8 +39,8 @@ function memoryStorage(): StorageAdapter {
 
 interface Route {
   body?: unknown;
-  /** The request itself fails, or its body isn't JSON. */
-  fails?: "request" | "json";
+  /** The request itself fails, its body isn't JSON, or the adapter stops it. */
+  fails?: "request" | "json" | "abort";
   status?: number;
   delayMs?: number;
 }
@@ -64,6 +64,10 @@ function mockHttp(
     };
     if (route?.fails === "request") {
       return Promise.reject(new TypeError("Failed to fetch"));
+    }
+    if (route?.fails === "abort") {
+      const aborted = Object.assign(new Error(), { name: "AbortError" });
+      return Promise.reject(aborted);
     }
     if (route?.delayMs !== undefined) {
       const delayMs = route.delayMs;
@@ -388,6 +392,42 @@ describe("meta", () => {
     expect(meta?.name).toBe("From extras");
   });
 
+  it("reads an episode's name from `title`, or else from `name`", async () => {
+    const video = (episode: number, names: object) => ({
+      id: `tt1:1:${episode}`,
+      season: 1,
+      episode,
+      ...names,
+    });
+    const { engine } = await engineWith({
+      [MOVIES_URL]: { body: { ...MOVIES_MANIFEST, types: ["series"] } },
+      "https://movies.example/meta/series/tt1.json": {
+        body: {
+          meta: {
+            id: "tt1",
+            type: "series",
+            name: "A Show",
+            videos: [
+              video(1, { title: "Pilot" }),
+              video(2, { name: "Second" }),
+              video(3, { title: "Third", name: "Other" }),
+              video(4, { title: " " }),
+              null,
+            ],
+          },
+        },
+      },
+    });
+    await engine.install(MOVIES_URL);
+    const meta = await engine.getMeta("tt1", "series");
+    expect(meta?.videos).toEqual([
+      video(1, { name: "Pilot" }),
+      video(2, { name: "Second" }),
+      video(3, { name: "Third" }),
+      video(4, {}),
+    ]);
+  });
+
   it("respects idPrefixes: non-matching addons are never called", async () => {
     const { engine, http } = await engineWith({
       [MOVIES_URL]: { body: MOVIES_MANIFEST },
@@ -608,11 +648,11 @@ describe("subtitles for the file being played", () => {
     });
   });
 
-  it("doesn't ask an addon again that takes too long", async () => {
-    const routes = {
-      [FOR_FILE]: { body: body("exact"), delayMs: 100 },
-      [PLAIN]: { body: body("any") },
-    };
+  it.each<[string, Route]>([
+    ["the engine", { body: body("exact"), delayMs: 100 }],
+    ["the adapter", { fails: "abort" }],
+  ])("doesn't ask again when %s ran out of time", async (_who, route) => {
+    const routes = { [FOR_FILE]: route, [PLAIN]: { body: body("any") } };
     expect(await ask(routes, file)).toEqual({ ids: [], calls: [FOR_FILE] });
   });
 });

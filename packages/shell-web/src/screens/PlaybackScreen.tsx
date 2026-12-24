@@ -15,10 +15,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent, PointerEvent } from "react";
 import {
   SKIP_SEC,
+  findPreferredTrack,
   formatTime,
   groupSubtitles,
   labels,
   languageCode,
+  languageName,
   sourceText,
   useAutoNext,
   useControlsVisibility,
@@ -378,16 +380,11 @@ export function PlaybackScreen({
       return;
     }
     const preferred = readSubtitlePreference().languages;
-    const groups = groupSubtitles(
-      subtitleTracks,
-      preferred,
-      navigator.language,
-    );
-    // The preferred ones lead, if there are any.
-    const group = groups[0];
-    if (group !== undefined && preferred.includes(group.code)) {
-      pickSubtitle(group.tracks[0]!, false);
-      showFlash("subtitles", group.name);
+    const found = findPreferredTrack(subtitleTracks, preferred);
+    if (found !== null) {
+      const { lang, label } = found.track;
+      pickSubtitle(found.track, false);
+      showFlash("subtitles", languageName(lang ?? label, navigator.language));
     } else {
       setMenu("tracks"); // no language known yet: let them choose
     }
