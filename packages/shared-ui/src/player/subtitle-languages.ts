@@ -37,31 +37,36 @@ export function languageCode(raw: string): string {
   }
 }
 
-function hasSame(
-  parts: readonly ("language" | "script")[],
-  a: string,
-  b: string,
-): boolean {
-  const [one, other] = [languageCode(a), languageCode(b)];
-  if (one === other) return true;
+/** A code's language and, where the code says so, its script: "zh-TW" is written
+ *  as "zh-Hant", but a bare "zh" can be either. Null for free text. */
+function partsOf(raw: string): { language: string; script?: string } | null {
   try {
-    // The likely script is filled in: "zh-TW" is written as "zh-Hant".
-    const x = new Intl.Locale(one).maximize();
-    const y = new Intl.Locale(other).maximize();
-    return parts.every((part) => x[part] === y[part]);
+    const locale = new Intl.Locale(languageCode(raw));
+    const { language, script, region } = locale;
+    return {
+      language,
+      script:
+        script ?? (region === undefined ? undefined : locale.maximize().script),
+    };
   } catch {
-    return false; // free text, which only equals itself
+    return null;
   }
 }
 
 /** Whether two codes sound the same, whatever the region or script. */
-export const isSameLanguage = (a: string, b: string): boolean =>
-  hasSame(["language"], a, b);
+export function isSameLanguage(a: string, b: string): boolean {
+  if (languageCode(a) === languageCode(b)) return true;
+  const language = partsOf(a)?.language;
+  return language !== undefined && language === partsOf(b)?.language;
+}
 
-/** Whether who reads one can read the other: Simplified Chinese is no
- *  replacement for Traditional. */
-export const isSameWriting = (a: string, b: string): boolean =>
-  hasSame(["language", "script"], a, b);
+/** Whether who reads one can read the other, as far as the codes tell:
+ *  Simplified Chinese is no replacement for Traditional. */
+export function isSameWriting(a: string, b: string): boolean {
+  const [one, other] = [partsOf(a)?.script, partsOf(b)?.script];
+  const differs = one !== undefined && other !== undefined && one !== other;
+  return isSameLanguage(a, b) && !differs;
+}
 
 /** The item in this language: in the same region if there is one, else in
  *  another ("en" for "en-US"). */

@@ -184,7 +184,8 @@ export function createDiscoveryService(deps: {
         );
       } catch (error) {
         // Addons made of plain files have no address for a page that isn't
-        // there, and one that doesn't offer paging may fail in any way.
+        // there, and one that doesn't offer paging may fail in any way. (A
+        // browser hides a 404 without CORS headers, so that one is an error.)
         const isEnd =
           extra.skip !== undefined &&
           (!declaresPaging(catalog) ||
