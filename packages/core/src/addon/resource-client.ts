@@ -5,7 +5,7 @@
 import type { HttpAdapter } from "../adapters/http";
 import type { CatalogExtra } from "../types/addon";
 import type { ContentId, MediaType } from "../types/ids";
-import type { MetaDetail, MetaPreview } from "../types/meta";
+import type { EpisodeRef, MetaDetail, MetaPreview } from "../types/meta";
 import type {
   PlayableSource,
   PlaybackKind,
@@ -84,7 +84,17 @@ async function getJson(
     }
     return response.json<unknown>(); // can stall as well
   };
-  return withTimeout(read(), timeoutMs, `GET ${url}`);
+  const label = `GET ${url}`;
+  const request = read().catch((error: unknown) => {
+    // The adapter was given the same time, and may be the first to stop.
+    throw isAbort(error) ? new AddonTimeoutError(label, timeoutMs) : error;
+  });
+  return withTimeout(request, timeoutMs, label);
+}
+
+/** What `fetch` fails with when it is aborted. */
+function isAbort(error: unknown): boolean {
+  return isRecord(error) && error["name"] === "AbortError";
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -113,6 +123,16 @@ export async function fetchCatalog(
   );
 }
 
+/** The protocol calls an episode's name `title`. Some addons send `name`, or
+ *  both, in which case the standard one counts. */
+function toEpisode(video: unknown): EpisodeRef {
+  const { title, name, ...rest } = video as Record<string, unknown>;
+  return {
+    ...(rest as unknown as EpisodeRef),
+    name: nonEmptyText(title) ?? nonEmptyText(name),
+  };
+}
+
 export async function fetchMeta(
   http: HttpAdapter,
   manifestUrl: string,
@@ -124,7 +144,11 @@ export async function fetchMeta(
   const body = await getJson(http, url, timeoutMs);
   const meta = isRecord(body) ? body["meta"] : undefined;
   if (isRecord(meta) && typeof meta["id"] === "string") {
-    return meta as unknown as MetaDetail;
+    const detail = meta as unknown as MetaDetail;
+    const videos = meta["videos"];
+    return Array.isArray(videos)
+      ? { ...detail, videos: videos.filter(isRecord).map(toEpisode) }
+      : detail;
   }
   return null;
 }

@@ -118,6 +118,18 @@ describe("useWatchProgress", () => {
     );
   });
 
+  it("survives a write that fails", async () => {
+    const { result } = renderProgress(
+      createFakeLibrary({
+        recordProgress: () => Promise.reject(new Error("full")),
+      }),
+      MOVIE,
+    );
+    act(() => result.current.flush(30, 6000));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // Vitest fails the run when a rejection is left unhandled.
+  });
+
   it("looks up and saves an episode under the title it was opened from", async () => {
     const library = createFakeLibrary();
     const { result } = renderProgress(library, {

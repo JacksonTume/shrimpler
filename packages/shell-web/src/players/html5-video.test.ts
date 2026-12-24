@@ -522,6 +522,35 @@ describe("Html5VideoPlayerAdapter addon subtitles", () => {
     adapter.destroy();
   });
 
+  it("matches forced subtitles to the sound across regions", () => {
+    const adapter = new Html5VideoPlayerAdapter();
+    const forced = (language: string) => ({
+      kind: "forced",
+      language,
+      id: language,
+      label: "",
+      mode: "disabled",
+    });
+    const tracks = [forced("fr"), forced("en"), forced("en-GB")];
+    const sound = (language: string, enabled: boolean) => ({
+      id: language,
+      label: "",
+      language,
+      enabled,
+    });
+    Object.defineProperties(adapter.element, {
+      textTracks: { value: tracks },
+      audioTracks: { value: [sound("en-US", true), sound("en-GB", false)] },
+    });
+    adapter.element.dispatchEvent(new Event("loadedmetadata"));
+    const showing = () =>
+      tracks.filter(({ mode }) => mode === "showing").map(({ id }) => id);
+    expect(showing()).toEqual(["en"]);
+    adapter.selectAudioTrack("en-GB");
+    expect(showing()).toEqual(["en-GB"]);
+    adapter.destroy();
+  });
+
   it("goes back to Off when the picked file can't be loaded", async () => {
     const adapter = new Html5VideoPlayerAdapter({
       fetchText: () => Promise.reject(new Error("CORS")),

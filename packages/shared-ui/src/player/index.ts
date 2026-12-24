@@ -6,8 +6,10 @@ export { formatTime } from "./format-time";
 export { playbackIssueText, sourceText } from "./source-text";
 export type { SourceText } from "./source-text";
 export {
+  findLanguage,
   findPreferredTrack,
   groupSubtitles,
+  isSameLanguage,
   languageCode,
   languageName,
 } from "./subtitle-languages";

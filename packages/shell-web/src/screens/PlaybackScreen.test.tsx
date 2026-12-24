@@ -241,6 +241,36 @@ describe("PlaybackScreen controls", () => {
     expect(JSON.parse(window.localStorage.getItem(key)!)).toEqual(stored);
   });
 
+  it("turns on another region's subtitles, also with C", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {})),
+    );
+    window.localStorage.setItem(
+      "shrimpler:player:subtitles",
+      JSON.stringify({ languages: ["en"], on: true }),
+    );
+    playableVideo(
+      fakeCore([
+        { id: "1", lang: "en-US", url: "https://subs.example/1.srt" },
+        { id: "2", lang: "en-AU", url: "https://subs.example/2.srt" },
+      ]),
+    );
+    await settle();
+    fireEvent.click(
+      screen.getByRole("button", { name: labels.subtitlesAndAudio }),
+    );
+    const isAmerican = () =>
+      screen
+        .getByRole("radio", { name: /American English/ })
+        .getAttribute("aria-checked");
+    expect(isAmerican()).toBe("true");
+    await press("c");
+    expect(isAmerican()).toBe("false");
+    await press("c");
+    expect(isAmerican()).toBe("true");
+  });
+
   it("waits for the file's own subtitles before the second choice", async () => {
     window.localStorage.setItem(
       "shrimpler:player:subtitles",
@@ -303,6 +333,26 @@ describe("PlaybackScreen controls", () => {
         track("Main", "eng", true),
       ]);
       expect(active()).toBe("Main");
+    });
+
+    it("counts another region as the same language, after an exact one", async () => {
+      remember("en");
+      const tracks = [
+        track("French", "fr", true),
+        track("American", "en-US"),
+        track("British", "en-GB"),
+      ];
+      expect((await playing(tracks))()).toBe("American");
+      cleanup();
+      const onBritish = tracks.map((t) => ({
+        ...t,
+        enabled: t.id === "British",
+      }));
+      expect((await playing(onBritish))()).toBe("British");
+      cleanup();
+      expect((await playing([...tracks, track("Exact", "eng")]))()).toBe(
+        "Exact",
+      );
     });
 
     it("is remembered, unless the track has none", async () => {

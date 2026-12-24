@@ -22,48 +22,15 @@ import type {
 import { TMDB_API_KEY_STORAGE_KEY } from "@shrimpler/shared-ui";
 import { Html5VideoPlayerAdapter } from "./players/html5-video";
 import { IdbStorageAdapter } from "./adapters/idb-storage";
+import { WebStorageAdapter } from "./adapters/web-storage";
 import { isIptvEnabled } from "./features";
 import { createCodecSupport } from "./players/codec-support";
-
-const STORAGE_PREFIX = "shrimpler:";
 
 /** url-encode a flat string map as an application/x-www-form-urlencoded body. */
 function encodeForm(params: Record<string, string>): string {
   return Object.entries(params)
     .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
     .join("&");
-}
-
-// localStorage-backed key-value store for small config (installed addons, tokens,
-// continue-watching, IPTV source lists). Large datasets — the IPTV content-snapshot
-// cache — use IdbStorageAdapter instead (wired as iptvCacheStorage below), since
-// they would overflow localStorage's ~5 MB quota (§7.2, ADR-0006).
-class WebStorageAdapter implements StorageAdapter {
-  get<T>(key: string): Promise<T | null> {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + key);
-    return Promise.resolve(raw === null ? null : (JSON.parse(raw) as T));
-  }
-
-  set<T>(key: string, value: T): Promise<void> {
-    window.localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(value));
-    return Promise.resolve();
-  }
-
-  delete(key: string): Promise<void> {
-    window.localStorage.removeItem(STORAGE_PREFIX + key);
-    return Promise.resolve();
-  }
-
-  keys(prefix = ""): Promise<string[]> {
-    const result: string[] = [];
-    for (let i = 0; i < window.localStorage.length; i++) {
-      const key = window.localStorage.key(i);
-      if (key !== null && key.startsWith(STORAGE_PREFIX + prefix)) {
-        result.push(key.slice(STORAGE_PREFIX.length));
-      }
-    }
-    return Promise.resolve(result);
-  }
 }
 
 // fetch-backed; §7.2 notes TV web runtimes have CORS/cert quirks — this class

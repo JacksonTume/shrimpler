@@ -37,6 +37,31 @@ export function languageCode(raw: string): string {
   }
 }
 
+/** Whether two codes are the same language, whatever the region or script. */
+export function isSameLanguage(a: string, b: string): boolean {
+  const [one, other] = [languageCode(a), languageCode(b)];
+  if (one === other) return true;
+  try {
+    return new Intl.Locale(one).language === new Intl.Locale(other).language;
+  } catch {
+    return false; // free text, which only equals itself
+  }
+}
+
+/** The item in this language: in the same region if there is one, else in
+ *  another ("en" for "en-US"). */
+export function findLanguage<T>(
+  items: readonly T[],
+  language: string,
+  codeOf: (item: T) => string,
+): T | undefined {
+  const code = languageCode(language);
+  return (
+    items.find((item) => languageCode(codeOf(item)) === code) ??
+    items.find((item) => isSameLanguage(codeOf(item), code))
+  );
+}
+
 /** A language's display name, or the raw text when it isn't a known code. */
 export function languageName(raw: string, locale = "en"): string {
   const trimmed = standardCode(raw);
@@ -54,8 +79,8 @@ export function languageName(raw: string, locale = "en"): string {
 }
 
 /**
- * Group tracks by language. The preferred languages lead, in their order, the
- * rest are alphabetical; a track with no language is grouped under its own label.
+ * Group tracks by language. The preferred languages lead, in their order and
+ * each followed by its other regions, the rest are alphabetical; a track with no language is grouped under its own label.
  */
 export function groupSubtitles(
   tracks: readonly TrackInfo[],
@@ -78,25 +103,30 @@ export function groupSubtitles(
     }
   }
   const rank = ({ code }: SubtitleLanguage): number => {
-    const index = preferred.indexOf(code);
-    return index < 0 ? preferred.length : index;
+    const exact = preferred.indexOf(code);
+    if (exact >= 0) return exact;
+    const near = preferred.findIndex((other) => isSameLanguage(other, code));
+    return near < 0 ? preferred.length : near + 0.5;
   };
   return [...groups.values()].sort(
     (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name),
   );
 }
 
-/** The track in the first of `languages` that there is one for, and which of
- *  them that was; null when there is none. */
+/** The track in the first of `languages` that there is one for, which of them
+ *  that was, and whether it is exactly that one or another region's; null when
+ *  there is none. */
 export function findPreferredTrack(
   tracks: readonly TrackInfo[],
   languages: readonly string[],
-): { track: TrackInfo; choice: number } | null {
+): { track: TrackInfo; choice: number; isExact: boolean } | null {
   for (const [choice, language] of languages.entries()) {
-    const track = tracks.find(
-      ({ lang, label }) => languageCode(lang ?? label) === language,
-    );
-    if (track !== undefined) return { track, choice };
+    const codeOf = ({ lang, label }: TrackInfo) => lang ?? label;
+    const track = findLanguage(tracks, language, codeOf);
+    if (track !== undefined) {
+      const isExact = languageCode(codeOf(track)) === languageCode(language);
+      return { track, choice, isExact };
+    }
   }
   return null;
 }

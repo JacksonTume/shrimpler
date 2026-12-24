@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import {
   findPreferredTrack,
+  isSameLanguage,
   languageCode,
   languageName,
   useSubtitles,
@@ -337,18 +338,18 @@ export function usePlayback({
     const languages = readAudioLanguages();
     const found = findPreferredTrack(audioTracks, languages);
     const active = audioTracks.find(({ id }) => id === activeAudio);
+    if (found === null) return;
     // Already right: another one in that language may be a commentary.
-    if (
-      found !== null &&
-      languages[found.choice] !== languageCode(active?.lang ?? "")
-    ) {
-      playerRef.current?.selectAudioTrack(found.track.id);
-    }
+    const language = languages[found.choice]!;
+    const isRight = found.isExact
+      ? languageCode(active?.lang ?? "") === language
+      : isSameLanguage(active?.lang ?? "", language);
+    if (!isRight) playerRef.current?.selectAudioTrack(found.track.id);
   }, [audioTracks, activeAudio]);
 
   // Turn subtitles on by themselves in the language used last time, or the one
-  // before that once it is clear that neither the file nor the addons have the
-  // first.
+  // before that (or another region's) once it is clear that neither the file nor
+  // the addons have the first.
   useEffect(() => {
     if (subtitlesSettled.current) return;
     if (restoreSubtitle.current !== null) {
@@ -367,7 +368,8 @@ export function usePlayback({
     if (
       found === null ||
       !subtitleTracks.some(({ id }) => id === found.track.id) ||
-      (found.choice > 0 && (subtitlesLoading || !hasFileTracks))
+      ((found.choice > 0 || !found.isExact) &&
+        (subtitlesLoading || !hasFileTracks))
     ) {
       return;
     }

@@ -335,6 +335,12 @@ describe("DetailScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: labels.copyLink }));
     await screen.findByText(labels.linkCopied);
     expect(writeText).toHaveBeenCalledWith("https://cdn.example/a.mkv");
+    expect(screen.queryByText("https://cdn.example/a.mkv")).toBeNull();
+
+    // Refused: the link itself is there to select.
+    writeText.mockRejectedValueOnce(new Error("NotAllowedError"));
+    fireEvent.click(screen.getByRole("button", { name: labels.copyLink }));
+    await screen.findByText("https://cdn.example/a.mkv");
 
     const dialog = screen.getByRole("dialog", { name: labels.externalPlayer });
     fireEvent.click(
