@@ -120,6 +120,37 @@ describe("AddonCatalogScreen", () => {
     });
   });
 
+  it("says when a page can't be loaded, and tries it again", async () => {
+    const getPage = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce([HEAT])
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce([{ id: "tt2", type: "movie", name: "Ronin" }]);
+    renderScreen({ findCatalog: () => REF, getPage });
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      labels.browseError,
+    );
+    expect(screen.queryByText(labels.browseEmpty)).toBeNull();
+    press(labels.tryAgain);
+    await screen.findByText("Heat");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    press(labels.loadMore);
+    await screen.findByRole("alert");
+    expect(screen.getByText("Heat")).toBeDefined();
+    press(labels.tryAgain);
+    await screen.findByText("Ronin");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(getPage).toHaveBeenLastCalledWith(REF, {
+      skip: 1,
+      genre: undefined,
+    });
+  });
+
   it("explains when the catalog is gone", async () => {
     renderScreen({ findCatalog: () => undefined, getPage: vi.fn() });
     await screen.findByText(labels.browseNotFound);

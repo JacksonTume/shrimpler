@@ -11,6 +11,7 @@ import type {
   MediaType,
   MetaPreview,
 } from "../types/index";
+import { HttpStatusError } from "../addon/resource-client";
 import { createDiscoveryService } from "./discovery";
 
 function addon(
@@ -139,6 +140,27 @@ describe("DiscoveryService", () => {
       { genre: "Drama", skip: 100 },
     ]);
     expect(discovery.findCatalog("a", "movie", "missing")).toBeUndefined();
+  });
+
+  it("tells a page that failed from the end of a catalog", async () => {
+    const paged = addon("p", {
+      catalogs: [{ type: "movie", id: "top", extra: [{ name: "skip" }] }],
+    });
+    const load = (url: string, error: Error, skip?: number) => {
+      const { engine } = fakeEngine([B, paged], () => Promise.reject(error));
+      const discovery = createDiscoveryService({ addons: engine });
+      const catalog = discovery.findCatalog(url, "movie", "top")!;
+      return discovery.getPage(catalog, { skip });
+    };
+    const down = new Error("down");
+    const missing = new HttpStatusError("u", 404);
+    await expect(load("p", down)).rejects.toBe(down);
+    await expect(load("p", missing)).rejects.toBe(missing);
+    await expect(load("p", down, 20)).rejects.toBe(down);
+    expect(await load("p", missing, 20)).toEqual([]);
+    // Doesn't offer paging, so it can't be expected to answer.
+    await expect(load("b", down)).rejects.toBe(down);
+    expect(await load("b", down, 20)).toEqual([]);
   });
 
   it("searches every search-capable catalog and de-duplicates", async () => {

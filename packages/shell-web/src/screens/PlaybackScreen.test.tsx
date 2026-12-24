@@ -353,6 +353,10 @@ describe("PlaybackScreen controls", () => {
       expect((await playing([...tracks, track("Exact", "eng")]))()).toBe(
         "Exact",
       );
+      cleanup();
+      remember("zh-Hant"); // how it is written makes no difference to the ear
+      const chinese = [track("English", "en", true), track("Chinese", "zh")];
+      expect((await playing(chinese))()).toBe("Chinese");
     });
 
     it("is remembered, unless the track has none", async () => {

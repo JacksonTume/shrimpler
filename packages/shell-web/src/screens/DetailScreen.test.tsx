@@ -256,6 +256,42 @@ describe("DetailScreen", () => {
       expect(screen.queryByText("better")).toBeNull();
     });
 
+    it.each([
+      ["the following one, in the order of the show", "tt1:1:2", "tt1:2:1"],
+      ["it also when it was watched", "tt1:1:1", "tt1:1:2"],
+      ["none after the last, not even a special", "tt1:2:1", undefined],
+    ])("offers next: %s", async (_what, playing, next) => {
+      const library = createLibrary({ storage: memoryStorage() });
+      await library.setWatched(
+        { id: "tt1", type: "series" },
+        ["tt1:1:2"],
+        true,
+      );
+      const at = (season: number, n: number): EpisodeRef => ({
+        id: `tt1:${season}:${n}`,
+        season,
+        episode: n,
+      });
+      const onNavigate = renderSecondEpisode(
+        [source("match", "hd", "https://cdn.example/2")],
+        {
+          autoPlay: playing,
+          library,
+          resolver: createResolver({
+            resolveDetail: () =>
+              Promise.resolve({ id: "tt1", type: "series", name: "A Show" }),
+            resolveEpisodes: () =>
+              Promise.resolve([at(2, 1), at(0, 1), at(1, 2), at(1, 1)]),
+          }),
+        },
+      );
+      await waitFor(() => expect(onNavigate).toHaveBeenCalledOnce());
+      const route = onNavigate.mock.calls[0]![0] as {
+        next?: { autoPlay?: string };
+      };
+      expect(route.next?.autoPlay).toBe(next);
+    });
+
     it("asks when it doesn't have this episode", async () => {
       const onNavigate = renderSecondEpisode([
         source("better", "uhd", "https://cdn.example/3"),

@@ -86,6 +86,13 @@ export function AddonCatalogScreen({
   const showEmpty =
     !isLoading && !notFound && error === null && items.length === 0;
 
+  // Shown where the page would have come: at the end, once there are items.
+  const errorCallout = error !== null && (
+    <Callout tone="error" role="alert">
+      {error}
+    </Callout>
+  );
+
   return (
     <Screen
       focusKey={SCREEN_FOCUS_KEY}
@@ -131,10 +138,13 @@ export function AddonCatalogScreen({
       )}
 
       {isLoading && <Callout tone="status">{labels.browseLoading}</Callout>}
-      {error !== null && (
-        <Callout tone="error" role="alert">
-          {error}
-        </Callout>
+      {error !== null && !hasMore && (
+        <>
+          {errorCallout}
+          <Button variant="ghost" onPress={loadMore}>
+            {labels.tryAgain}
+          </Button>
+        </>
       )}
       {notFound && (
         <EmptyState
@@ -183,7 +193,8 @@ export function AddonCatalogScreen({
         <div
           style={{
             display: "flex",
-            justifyContent: "center",
+            flexDirection: "column",
+            alignItems: "center",
             marginTop: "1.5rem",
           }}
         >
@@ -191,9 +202,12 @@ export function AddonCatalogScreen({
           {isLoadingMore ? (
             <Callout tone="status">{labels.browseLoading}</Callout>
           ) : (
-            <Button variant="ghost" onPress={loadMore}>
-              {labels.loadMore}
-            </Button>
+            <>
+              {errorCallout}
+              <Button variant="ghost" onPress={loadMore}>
+                {error === null ? labels.loadMore : labels.tryAgain}
+              </Button>
+            </>
           )}
         </div>
       )}

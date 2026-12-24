@@ -57,8 +57,8 @@ export interface AddonEngine {
   ): Promise<MetaPreview[]>;
   /**
    * One addon's catalog only (no fan-out/merge), for UIs that show catalogs
-   * per addon (home rows, catalog browse). Unknown addon, disabled addon, or
-   * a failed request → [] (failures are reported via onError).
+   * per addon (home rows, catalog browse). Unknown or disabled addon → [];
+   * a failed request rejects, and is reported via onError as well.
    */
   getCatalogFrom(
     manifestUrl: string,

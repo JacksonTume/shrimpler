@@ -62,14 +62,15 @@ function RestoreDialog({
 
 export function BackupCard({ backup }: { backup: UseBackupResult }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const [isSaved, setIsSaved] = useState(false);
+  /** After a backup was made: how many titles are not in it. */
+  const [leftOut, setLeftOut] = useState<number | null>(null);
 
   const save = async (): Promise<void> => {
-    setIsSaved(false);
+    setLeftOut(null);
     const file = await backup.createFile();
     if (file === null) return;
     downloadText(file.name, file.text, "application/json");
-    setIsSaved(true);
+    setLeftOut(file.leftOut);
   };
 
   const onFile = async (
@@ -78,17 +79,28 @@ export function BackupCard({ backup }: { backup: UseBackupResult }) {
     const input = event.target;
     const file = input.files?.[0];
     if (file === undefined) return;
-    setIsSaved(false);
+    setLeftOut(null);
     // An unreadable file is as good as an empty one: not a backup.
     backup.open(await file.text().catch(() => ""));
     input.value = ""; // so that the same file can be chosen again
   };
 
-  const status = isSaved
-    ? labels.backupSaved
-    : backup.justRestored
-      ? labels.backupRestored
-      : null;
+  const status =
+    leftOut !== null
+      ? [
+          labels.backupSaved,
+          leftOut > 0 &&
+            `${leftOut} ${
+              leftOut === 1
+                ? labels.backupTitleLeftOut
+                : labels.backupTitlesLeftOut
+            }`,
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : backup.justRestored
+        ? labels.backupRestored
+        : null;
 
   return (
     <Card title={labels.backupTitle}>

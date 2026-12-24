@@ -26,6 +26,7 @@ export interface UseAddonCatalogResult {
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMore: boolean;
+  /** The last page asked for could not be loaded; `loadMore` tries it again. */
   error: string | null;
   loadMore(): void;
 }
@@ -57,12 +58,15 @@ export function useAddonCatalog(
     async (generation: number, append: boolean): Promise<void> => {
       const ref = discovery.findCatalog(manifestUrl, type, catalogId);
       if (ref === undefined) {
+        setError(null);
         setIsLoading(false);
         setHasMore(false);
         return;
       }
       busyRef.current = true;
+      setError(null);
       if (append) setIsLoadingMore(true);
+      else setIsLoading(true);
       try {
         for (let pages = 1; ; pages++) {
           const page = await discovery.getPage(ref, {
@@ -103,16 +107,14 @@ export function useAddonCatalog(
     busyRef.current = false;
     setItems([]);
     setHiddenCount(0);
-    setError(null);
-    setIsLoading(true);
     setHasMore(false);
     void fetchPage(generation, false);
   }, [fetchPage]);
 
   const loadMore = useCallback((): void => {
-    if (busyRef.current || !hasMore) return;
-    void fetchPage(genRef.current, true);
-  }, [fetchPage, hasMore]);
+    if (busyRef.current || (!hasMore && error === null)) return;
+    void fetchPage(genRef.current, hasMore);
+  }, [fetchPage, hasMore, error]);
 
   return {
     catalog,

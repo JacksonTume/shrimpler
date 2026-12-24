@@ -85,7 +85,7 @@ const fileWith = (data: Record<string, unknown>) =>
 describe("backup", () => {
   it("brings everything but caches to another device", async () => {
     const from = memoryStorage({ ...MINE, "cache/meta/x": 1, other: 2 });
-    const text = await createBackup(
+    const { text } = await createBackup(
       from.storage,
       Date.parse("2026-01-10T12:00:00Z"),
     );
@@ -150,7 +150,8 @@ describe("backup", () => {
         year: null,
       },
     });
-    expect(parseBackup(await createBackup(storage)).data).toEqual({
+    const { text } = await createBackup(storage);
+    expect(parseBackup(text).data).toEqual({
       "library/cw/tt9": { ...MINE["library/cw/tt9"], season: 1 },
       "library/watched/movie/tt1": MINE["library/watched/movie/tt1"],
       "library/saved/movie/tt2": MINE["library/saved/movie/tt2"],
@@ -162,8 +163,14 @@ describe("backup", () => {
       "library/saved/movie/tt3": MINE["library/saved/movie/tt2"],
       "library/cw/tt8": { ...MINE["library/cw/tt9"], id: "tt8", playableId: 1 },
     };
-    const { storage } = memoryStorage({ ...MINE, ...broken });
-    expect(parseBackup(await createBackup(storage)).data).toEqual(MINE);
+    const { storage } = memoryStorage({
+      ...MINE,
+      ...broken,
+      "library/watched/series/tt8": {}, // the same title again
+    });
+    const { text, leftOut } = await createBackup(storage);
+    expect(parseBackup(text).data).toEqual(MINE);
+    expect(leftOut).toBe(2);
     for (const [key, value] of Object.entries(broken)) {
       expect(reasonOf(() => parseBackup(fileWith({ [key]: value })))).toBe(
         "invalid",

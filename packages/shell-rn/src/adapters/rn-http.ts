@@ -93,6 +93,12 @@ export class RnHttpAdapter implements HttpAdapter {
         text: () => response.text(),
         json: <T>() => response.json() as Promise<T>,
       };
+    } catch (error) {
+      if (!controller.signal.aborted) throw error;
+      // Expo's own fetch gives this another name than the one core looks for.
+      const aborted = new Error(`Request to ${url} aborted`, { cause: error });
+      aborted.name = "AbortError";
+      throw aborted;
     } finally {
       if (timer !== undefined) {
         clearTimeout(timer);

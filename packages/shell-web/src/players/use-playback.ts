@@ -336,7 +336,7 @@ export function usePlayback({
     if (audioSettled.current || audioTracks.length < 2) return;
     audioSettled.current = true;
     const languages = readAudioLanguages();
-    const found = findPreferredTrack(audioTracks, languages);
+    const found = findPreferredTrack(audioTracks, languages, isSameLanguage);
     const active = audioTracks.find(({ id }) => id === activeAudio);
     if (found === null) return;
     // Already right: another one in that language may be a commentary.

@@ -170,6 +170,13 @@ describe("findPreferredTrack", () => {
     expect(find(["fr", "en-US"], "en", "fr")).toEqual(["en-US", 0, false]);
     expect(find(["pob"], "pt-PT")).toEqual(["pob", 0, false]);
     expect(find(["Commentary 2"], "commentary")).toBeNull();
+    // Another script is no replacement when reading.
+    expect(find(["zh-CN", "en"], "zh-Hant", "en")).toEqual(["en", 1, true]);
+    expect(find(["zh-CN", "zh-TW"], "zh-Hant")).toEqual(["zh-TW", 0, false]);
+    expect(find(["chi"], "zh-Hant")).toEqual(["chi", 0, false]); // may be it
+    // "Undetermined" is no language.
+    expect(find(["und", "en-GB"], "en")).toEqual(["en-GB", 0, false]);
+    expect(find(["und"], "en")).toBeNull();
   });
 });
 

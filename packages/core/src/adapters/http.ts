@@ -22,6 +22,7 @@ export interface HttpAdapter {
 
 export interface HttpOpts {
   headers?: Record<string, string>;
+  /** After this, the request rejects with an error named "AbortError". */
   timeoutMs?: number;
   /**
    * Send a POST body as `application/x-www-form-urlencoded` instead of JSON.
