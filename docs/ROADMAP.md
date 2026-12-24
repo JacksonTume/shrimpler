@@ -129,7 +129,7 @@ services are not wanted. Each item lands as its own PR.
 offline viewing, casting, then TV apps (Phase 3).
 
 **Backlog, not scheduled:** PWA, two subtitle tracks at once, custom collections,
-ratings from several sites, watch together (needs a server), device sync (the
+ratings from several sites, one-press subtitle sync, subtitle sync by sound, watch together (needs a server), device sync (the
 spec rules out accounts, so it needs a decision), the torrent engine (Phase 3).
 
 **After the web work (W1 to W4):** the first real run of `shell-rn` on an Android device or

@@ -12,7 +12,7 @@ import type {
   SubtitleTrack,
   VideoFile,
 } from "../types/sources";
-import { withTimeout } from "./timeout";
+import { AddonTimeoutError, withTimeout } from "./timeout";
 
 /** Encode a path segment, but keep ':' verbatim — ids like "tt1:1:5" travel raw. */
 function encodeSegment(value: string): string {
@@ -271,14 +271,19 @@ export async function fetchSubtitles(
   const plainUrl = buildResourceUrl(manifestUrl, "subtitles", type, id);
   const extra = encodeVideoFile(file);
   const url = buildResourceUrl(manifestUrl, "subtitles", type, id, extra);
-  let body: unknown;
-  try {
-    body = await getJson(http, url, timeoutMs);
-  } catch (error) {
-    // Addons made of plain files only have the address without extras.
-    if (url === plainUrl || !(error instanceof HttpStatusError)) throw error;
-    body = await getJson(http, plainUrl, timeoutMs);
-  }
+  const ask = async (): Promise<unknown> => {
+    try {
+      return await getJson(http, url, timeoutMs);
+    } catch (error) {
+      // Addons made of plain files only have the address without extras. What
+      // the other one gives differs: a 404, a web page, or in a browser a
+      // failed request (a 404 without CORS headers).
+      if (url === plainUrl || error instanceof AddonTimeoutError) throw error;
+      return getJson(http, plainUrl, timeoutMs);
+    }
+  };
+  // Both together get the time of one.
+  const body = await withTimeout(ask(), timeoutMs, `GET ${url}`);
   const subtitles = isRecord(body) ? body["subtitles"] : undefined;
   return parseSubtitleTracks(subtitles);
 }

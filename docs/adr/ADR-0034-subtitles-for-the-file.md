@@ -19,10 +19,13 @@ them to look for subtitles made for that file.
 
 1. **Pass on what the stream says about the file** when asking for subtitles, as
    the protocol's extra properties.
-2. **Ask again without them** when an add-on answers with an error status. Add-ons
-   that are plain files only have the short address.
-3. **Keep the order add-ons return.** They put the best match first, and that is the
-   one a language picks.
+2. **Ask again without them** when that fails, unless the add-on took too long.
+   Add-ons that are plain files only have the short address, and a browser can't
+   always tell why the long one failed.
+3. **Keep the order add-ons return.** They put the best match first, and picking a
+   language takes the first. With several subtitle add-ons, the one installed first
+   goes first, also when a later one has a better match: nothing in an answer says
+   how good a match is.
 
 ## Consequences
 
