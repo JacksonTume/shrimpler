@@ -105,7 +105,9 @@ describe("RnHttpAdapter", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const promise = new RnHttpAdapter().get("http://x", { timeoutMs: 50 });
-    const expectation = expect(promise).rejects.toThrow("aborted");
+    const expectation = expect(promise).rejects.toMatchObject({
+      name: "AbortError",
+    });
     await vi.advanceTimersByTimeAsync(50);
     await expectation;
     expect(aborted).toBe(true);

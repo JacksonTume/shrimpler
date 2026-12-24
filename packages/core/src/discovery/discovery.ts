@@ -19,6 +19,7 @@ import {
   catalogKey,
   isResourceEnabled,
 } from "../addon/manifest";
+import { HttpStatusError } from "../addon/resource-client";
 import type {
   CatalogDef,
   CatalogExtra,
@@ -57,7 +58,9 @@ export interface DiscoveryService {
     type: MediaType,
     id: string,
   ): AddonCatalogRef | undefined;
-  /** One page of a catalog. `skip` is the number of items already shown. */
+  /** One page of a catalog. `skip` is the number of items already shown.
+   *  Rejects when it can't be loaded, unless that only means that there are no
+   *  more pages. */
   getPage(
     catalog: AddonCatalogRef,
     opts?: { skip?: number; genre?: string },
@@ -135,16 +138,31 @@ export function createDiscoveryService(deps: {
     catalog: AddonCatalogRef,
     extra?: CatalogExtra,
   ): Promise<MetaPreview[]> =>
+    addons.getCatalogFrom(catalog.manifestUrl, catalog.type, catalog.id, extra);
+
+  /** For the board and search, where one failure must not take the rest along. */
+  const fetchPageOrNone = (
+    catalog: AddonCatalogRef,
+    extra?: CatalogExtra,
+  ): Promise<MetaPreview[]> => fetchPage(catalog, extra).catch(() => []);
+
+  const declaresPaging = ({ manifestUrl, type, id }: AddonCatalogRef) =>
     addons
-      .getCatalogFrom(catalog.manifestUrl, catalog.type, catalog.id, extra)
-      .catch(() => [] as MetaPreview[]);
+      .list()
+      .find((addon) => addon.manifestUrl === manifestUrl)
+      ?.manifest.catalogs.some(
+        (def) =>
+          def.type === type &&
+          def.id === id &&
+          extraNamed(def, "skip") !== undefined,
+      ) === true;
 
   return {
     boardCatalogs: () => catalogsWhere(addons, isShownOnBoard),
 
     async loadBoard(): Promise<AddonCatalogRow[]> {
       const catalogs = catalogsWhere(addons, isShownOnBoard);
-      const pages = await Promise.all(catalogs.map((c) => fetchPage(c)));
+      const pages = await Promise.all(catalogs.map((c) => fetchPageOrNone(c)));
       return catalogs
         .map((catalog, i) => ({ catalog, items: pages[i] ?? [] }))
         .filter((row) => row.items.length > 0);
@@ -155,14 +173,25 @@ export function createDiscoveryService(deps: {
         (c) => c.manifestUrl === manifestUrl && c.type === type && c.id === id,
       ),
 
-    getPage(catalog, opts = {}): Promise<MetaPreview[]> {
+    async getPage(catalog, opts = {}): Promise<MetaPreview[]> {
       const extra: CatalogExtra = {};
       if (opts.genre !== undefined) extra.genre = opts.genre;
       if (opts.skip !== undefined && opts.skip > 0) extra.skip = opts.skip;
-      return fetchPage(
-        catalog,
-        Object.keys(extra).length > 0 ? extra : undefined,
-      );
+      try {
+        return await fetchPage(
+          catalog,
+          Object.keys(extra).length > 0 ? extra : undefined,
+        );
+      } catch (error) {
+        // Addons made of plain files have no address for a page that isn't
+        // there, and one that doesn't offer paging may fail in any way.
+        const isEnd =
+          extra.skip !== undefined &&
+          (!declaresPaging(catalog) ||
+            (error instanceof HttpStatusError && error.status === 404));
+        if (isEnd) return [];
+        throw error;
+      }
     },
 
     canSearch: () => catalogsWhere(addons, isSearchCatalog).length > 0,
@@ -174,7 +203,7 @@ export function createDiscoveryService(deps: {
       }
       const catalogs = catalogsWhere(addons, isSearchCatalog);
       const pages = await Promise.all(
-        catalogs.map((c) => fetchPage(c, { search: trimmed })),
+        catalogs.map((c) => fetchPageOrNone(c, { search: trimmed })),
       );
       return dedupe(pages.flat());
     },

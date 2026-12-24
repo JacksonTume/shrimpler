@@ -221,6 +221,18 @@ export async function createAddonEngine(
     getSubtitles: (id, type, file) => addon.getSubtitles(id, type, file),
   });
 
+  const reportFailure = (
+    target: AddonTarget,
+    resource: ResourceName,
+    error: unknown,
+  ): void =>
+    report({
+      manifestUrl: target.manifestUrl,
+      addonId: target.manifest.id,
+      resource,
+      error,
+    });
+
   /**
    * Run one request per target with partial-failure isolation; failed targets
    * yield `fallback` and are reported. Promise.all preserves input (install)
@@ -238,12 +250,7 @@ export async function createAddonEngine(
         try {
           return await request(target);
         } catch (error) {
-          report({
-            manifestUrl: target.manifestUrl,
-            addonId: target.manifest.id,
-            resource,
-            error,
-          });
+          reportFailure(target, resource, error);
           return fallback;
         }
       }),
@@ -438,21 +445,20 @@ export async function createAddonEngine(
       catalogId: string,
       extra?: CatalogExtra,
     ): Promise<MetaPreview[]> {
-      const targets = serving("catalog", type).filter(
-        (target) =>
-          target.manifestUrl === manifestUrl &&
-          target.manifest.catalogs.some(
+      const target = serving("catalog", type).find(
+        (candidate) =>
+          candidate.manifestUrl === manifestUrl &&
+          candidate.manifest.catalogs.some(
             (c) => c.type === type && c.id === catalogId,
           ),
       );
-      const [items] = await fanOut(
-        targets.slice(0, 1),
-        "catalog",
-        timeouts.catalogMs,
-        (target) => target.getCatalog(type, catalogId, extra),
-        [] as MetaPreview[],
-      );
-      return items ?? [];
+      if (target === undefined) return [];
+      try {
+        return await target.getCatalog(type, catalogId, extra);
+      } catch (error) {
+        reportFailure(target, "catalog", error);
+        throw error;
+      }
     },
 
     async getCatalogGenres(

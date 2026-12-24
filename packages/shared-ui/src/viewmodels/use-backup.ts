@@ -22,9 +22,14 @@ const ERROR_LABELS: Record<BackupErrorReason, string> = {
 };
 
 export interface UseBackupResult {
-  /** The file to save: its suggested name and its text. Null, with `error`
-   *  set, when it can't be made. */
-  createFile(): Promise<{ name: string; text: string } | null>;
+  /** The file to save: its suggested name, its text, and how many titles are
+   *  not in it because their records are damaged. Null, with `error` set, when
+   *  it can't be made. */
+  createFile(): Promise<{
+    name: string;
+    text: string;
+    leftOut: number;
+  } | null>;
   /** Check a file. If it can be used, `pending` says what is in it. */
   open(text: string): void;
   /** The opened backup, waiting for a yes: restoring replaces everything. */
@@ -57,8 +62,8 @@ export function useBackup(reloadCore: () => Promise<void>): UseBackupResult {
       .map((part) => String(part).padStart(2, "0"))
       .join("-");
     try {
-      const text = await createBackup(storage);
-      return { name: `shrimpler-backup-${date}.json`, text };
+      const backup = await createBackup(storage);
+      return { name: `shrimpler-backup-${date}.json`, ...backup };
     } catch {
       setError(labels.backupNotMade);
       return null;

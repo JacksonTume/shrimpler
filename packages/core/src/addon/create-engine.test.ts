@@ -291,6 +291,22 @@ describe("catalog fan-out & merge", () => {
     ).toEqual([]);
   });
 
+  it("getCatalogFrom rejects when the addon fails, and reports it", async () => {
+    const onError = vi.fn();
+    const { engine } = await engineWith(
+      {
+        [MOVIES_URL]: { body: MOVIES_MANIFEST },
+        [CATALOG_A]: { status: 500 },
+      },
+      { onError },
+    );
+    await engine.install(MOVIES_URL);
+    await expect(
+      engine.getCatalogFrom(MOVIES_URL, "movie", "popular"),
+    ).rejects.toMatchObject({ status: 500 });
+    expect(onError).toHaveBeenCalledOnce();
+  });
+
   it("isolates failures: a broken addon never blocks the others", async () => {
     const errors: AddonEngineError[] = [];
     const { engine } = await engineWith(

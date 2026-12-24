@@ -48,6 +48,7 @@ const VERSION = 1;
 const ADDONS_KEY = "addons/installed";
 const SAVED_PREFIX = "library/saved/";
 const WATCHED_PREFIX = "library/watched/";
+const PROGRESS_PREFIX = "library/cw/";
 const CACHE_PREFIX = "cache/";
 
 type Fields = Record<string, unknown>;
@@ -163,7 +164,7 @@ const readAddons: Read = (value) => {
  *  the key after the prefix). The first match counts. */
 const SECTIONS: readonly { prefix: string; read: Read }[] = [
   { prefix: ADDONS_KEY, read: readAddons },
-  { prefix: "library/cw/", read: readProgress },
+  { prefix: PROGRESS_PREFIX, read: readProgress },
   { prefix: WATCHED_PREFIX, read: readWatched },
   { prefix: SAVED_PREFIX, read: readSaved },
   {
@@ -195,26 +196,37 @@ async function readAll(storage: StorageAdapter): Promise<Fields> {
   return Object.fromEntries(entries.filter(([, value]) => value !== null));
 }
 
+/** The title a library record is about: its key without the kind of record and,
+ *  where the key has it, the type. */
+function titleIdOf(key: string): string {
+  const rest = key.slice(sectionOf(key)?.prefix.length);
+  return key.startsWith(PROGRESS_PREFIX)
+    ? rest
+    : rest.slice(rest.indexOf("/") + 1);
+}
+
 /** The text of a backup file. It has the user's API keys and add-on links.
- *  Library records that can't be used are left out: one of them must not keep
- *  the rest from being saved. Throws rather than make a file that couldn't be
+ *  Library records that can't be used are left out, and `leftOut` is how many
+ *  titles those are about: one of them must not keep the rest from being saved.
+ *  Throws rather than make a file that couldn't be
  *  restored for another reason. */
 export async function createBackup(
   storage: StorageAdapter,
   now: number = Date.now(),
-): Promise<string> {
-  const backup: Backup = {
-    createdAt: new Date(now).toISOString(),
-    data: Object.fromEntries(
-      Object.entries(await readAll(storage)).filter(
-        ([key, value]) =>
-          !key.startsWith("library/") || readRecord(key, value) !== undefined,
-      ),
-    ),
-  };
+): Promise<{ text: string; leftOut: number }> {
+  const data = await readAll(storage);
+  const leftOut = new Set<string>();
+  for (const [key, value] of Object.entries(data)) {
+    if (!key.startsWith("library/") || readRecord(key, value) !== undefined) {
+      continue;
+    }
+    delete data[key];
+    leftOut.add(titleIdOf(key));
+  }
+  const backup: Backup = { createdAt: new Date(now).toISOString(), data };
   const text = JSON.stringify({ format: FORMAT, version: VERSION, ...backup });
   parseBackup(text);
-  return text;
+  return { text, leftOut: leftOut.size };
 }
 
 /** Read a backup file. Throws a BackupError when it can't be used. */

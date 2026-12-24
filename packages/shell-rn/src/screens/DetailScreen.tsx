@@ -9,7 +9,7 @@
 // hundreds of rows, and nesting the two is what triggers RN's VirtualizedList
 // warning. Copy routes through the labels module (§9.2 / ADR-0007).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { FlatList, Image, StyleSheet, Text, View } from "react-native";
 import { labels, useDetail } from "@shrimpler/shared-ui";
 import type {
@@ -107,11 +107,11 @@ export function DetailScreen({ onNavigate, id, type }: DetailScreenProps) {
     id: ContentId;
     type: MediaType;
   } | null>(null);
-  const [selectedSeason, setSelectedSeason] = useState<number | null>(null);
-
-  useEffect(() => {
-    setSelectedSeason(null);
-  }, [episodes]);
+  // Kept with the list it was chosen from: another one starts at its first.
+  const [selected, setSelected] = useState<{
+    episodes: readonly EpisodeRef[];
+    season: number;
+  } | null>(null);
 
   const openPicker = useCallback(
     (pickId: ContentId, pickType: MediaType) =>
@@ -135,7 +135,8 @@ export function DetailScreen({ onNavigate, id, type }: DetailScreenProps) {
   );
 
   const seasons = seasonsOf(episodes);
-  const activeSeason = selectedSeason ?? seasons[0] ?? null;
+  const activeSeason =
+    (selected?.episodes === episodes ? selected.season : seasons[0]) ?? null;
   const visible =
     activeSeason === null
       ? episodes
@@ -174,7 +175,7 @@ export function DetailScreen({ onNavigate, id, type }: DetailScreenProps) {
                   key={season}
                   size="sm"
                   variant={season === activeSeason ? "primary" : "subtle"}
-                  onPress={() => setSelectedSeason(season)}
+                  onPress={() => setSelected({ episodes, season })}
                 >
                   {`${labels.seasonLabel} ${season}`}
                 </Button>

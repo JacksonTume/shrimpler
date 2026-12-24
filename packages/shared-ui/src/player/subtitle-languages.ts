@@ -37,16 +37,31 @@ export function languageCode(raw: string): string {
   }
 }
 
-/** Whether two codes are the same language, whatever the region or script. */
-export function isSameLanguage(a: string, b: string): boolean {
+function hasSame(
+  parts: readonly ("language" | "script")[],
+  a: string,
+  b: string,
+): boolean {
   const [one, other] = [languageCode(a), languageCode(b)];
   if (one === other) return true;
   try {
-    return new Intl.Locale(one).language === new Intl.Locale(other).language;
+    // The likely script is filled in: "zh-TW" is written as "zh-Hant".
+    const x = new Intl.Locale(one).maximize();
+    const y = new Intl.Locale(other).maximize();
+    return parts.every((part) => x[part] === y[part]);
   } catch {
     return false; // free text, which only equals itself
   }
 }
+
+/** Whether two codes sound the same, whatever the region or script. */
+export const isSameLanguage = (a: string, b: string): boolean =>
+  hasSame(["language"], a, b);
+
+/** Whether who reads one can read the other: Simplified Chinese is no
+ *  replacement for Traditional. */
+export const isSameWriting = (a: string, b: string): boolean =>
+  hasSame(["language", "script"], a, b);
 
 /** The item in this language: in the same region if there is one, else in
  *  another ("en" for "en-US"). */
@@ -54,11 +69,12 @@ export function findLanguage<T>(
   items: readonly T[],
   language: string,
   codeOf: (item: T) => string,
+  isNear: (a: string, b: string) => boolean = isSameLanguage,
 ): T | undefined {
   const code = languageCode(language);
   return (
     items.find((item) => languageCode(codeOf(item)) === code) ??
-    items.find((item) => isSameLanguage(codeOf(item), code))
+    items.find((item) => isNear(codeOf(item), code))
   );
 }
 
@@ -80,7 +96,8 @@ export function languageName(raw: string, locale = "en"): string {
 
 /**
  * Group tracks by language. The preferred languages lead, in their order and
- * each followed by its other regions, the rest are alphabetical; a track with no language is grouped under its own label.
+ * each followed by its other regions, the rest are alphabetical; a track with no
+ * language is grouped under its own label.
  */
 export function groupSubtitles(
   tracks: readonly TrackInfo[],
@@ -105,7 +122,7 @@ export function groupSubtitles(
   const rank = ({ code }: SubtitleLanguage): number => {
     const exact = preferred.indexOf(code);
     if (exact >= 0) return exact;
-    const near = preferred.findIndex((other) => isSameLanguage(other, code));
+    const near = preferred.findIndex((other) => isSameWriting(other, code));
     return near < 0 ? preferred.length : near + 0.5;
   };
   return [...groups.values()].sort(
@@ -115,14 +132,15 @@ export function groupSubtitles(
 
 /** The track in the first of `languages` that there is one for, which of them
  *  that was, and whether it is exactly that one or another region's; null when
- *  there is none. */
+ *  there is none. `isNear` says which other codes will do. */
 export function findPreferredTrack(
   tracks: readonly TrackInfo[],
   languages: readonly string[],
+  isNear: (a: string, b: string) => boolean = isSameWriting,
 ): { track: TrackInfo; choice: number; isExact: boolean } | null {
   for (const [choice, language] of languages.entries()) {
     const codeOf = ({ lang, label }: TrackInfo) => lang ?? label;
-    const track = findLanguage(tracks, language, codeOf);
+    const track = findLanguage(tracks, language, codeOf, isNear);
     if (track !== undefined) {
       const isExact = languageCode(codeOf(track)) === languageCode(language);
       return { track, choice, isExact };

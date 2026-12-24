@@ -405,6 +405,9 @@ export const labels = {
     "The file also holds your API keys and add-on links, which may contain account details. Keep it private.",
   backupSave: "Save a backup",
   backupSaved: "Backup created. Check your downloads.",
+  backupTitleLeftOut: "title was left out because its record is damaged.",
+  backupTitlesLeftOut:
+    "titles were left out because their records are damaged.",
   backupRestore: "Restore from a file",
   backupRestoreTitle: "Restore this backup?",
   backupMadeOn: "Made on",

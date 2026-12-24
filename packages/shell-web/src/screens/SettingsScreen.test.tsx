@@ -119,8 +119,31 @@ describe("SettingsScreen", () => {
     expect(screen.queryByText(labels.backupSaved)).toBeNull();
   });
 
+  it("says how many titles are not in a backup", async () => {
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue();
+    // jsdom has neither.
+    Object.assign(URL, {
+      createObjectURL: () => "blob:x",
+      revokeObjectURL: () => {},
+    });
+    const save = async (seed: Record<string, unknown>) => {
+      cleanup();
+      renderSettings({ storage: memoryStorage(seed) });
+      fireEvent.click(screen.getByRole("button", { name: labels.backupSave }));
+      return (await screen.findByText(new RegExp(labels.backupSaved)))
+        .textContent;
+    };
+    expect(await save({})).toBe(labels.backupSaved);
+    expect(await save({ "library/cw/tt1": {} })).toBe(
+      `${labels.backupSaved} 1 ${labels.backupTitleLeftOut}`,
+    );
+    expect(await save({ "library/cw/tt1": {}, "library/cw/tt2": {} })).toBe(
+      `${labels.backupSaved} 2 ${labels.backupTitlesLeftOut}`,
+    );
+  });
+
   it("restores a backup after asking, and shows its settings", async () => {
-    const text = await createBackup(
+    const { text } = await createBackup(
       memoryStorage({ [TMDB_API_KEY_STORAGE_KEY]: "from-backup" }),
     );
     const storage = memoryStorage({ "settings:hideWatched": true });
