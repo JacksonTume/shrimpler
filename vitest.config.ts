@@ -26,6 +26,13 @@ export default defineConfig({
         },
       },
       {
+        test: {
+          name: "segments-relay",
+          environment: "node",
+          include: ["packages/segments-relay/src/**/*.test.ts"],
+        },
+      },
+      {
         // RN shell: adapter/composition logic only (node env). Real RN component
         // rendering needs a device/emulator and is out of scope for CI.
         test: {

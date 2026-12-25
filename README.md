@@ -24,13 +24,14 @@ architecture.
 
 ## Repository layout
 
-| Path                 | Package                | Purpose                                                                                                              |
-| -------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`      | `@shrimpler/core`      | Pure-TS shared brain: addon engine, metadata resolution, debrid, IPTV, library, ranking. Zero platform dependencies. |
-| `packages/shared-ui` | `@shrimpler/shared-ui` | React logic shared by shells: view-models, the neutral labels module, and the Reef design tokens (ADR-0016).         |
-| `packages/shell-web` | `@shrimpler/shell-web` | React DOM shell (Vite): browser/PWA, later Tizen/webOS.                                                              |
-| `packages/shell-rn`  | `@shrimpler/shell-rn`  | React Native shell (Expo dev client): Android mobile first, TV later.                                                |
-| `docs/`              | —                      | Technical spec and architecture decision records (ADRs).                                                             |
+| Path                      | Package                     | Purpose                                                                                                              |
+| ------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `packages/core`           | `@shrimpler/core`           | Pure-TS shared brain: addon engine, metadata resolution, debrid, IPTV, library, ranking. Zero platform dependencies. |
+| `packages/shared-ui`      | `@shrimpler/shared-ui`      | React logic shared by shells: view-models, the neutral labels module, and the Reef design tokens (ADR-0016).         |
+| `packages/shell-web`      | `@shrimpler/shell-web`      | React DOM shell (Vite): browser/PWA, later Tizen/webOS.                                                              |
+| `packages/shell-rn`       | `@shrimpler/shell-rn`       | React Native shell (Expo dev client): Android mobile first, TV later.                                                |
+| `packages/segments-relay` | `@shrimpler/segments-relay` | Optional small server that lets the web shell look up intro times (ADR-0035).                                        |
+| `docs/`                   | —                           | Technical spec and architecture decision records (ADRs).                                                             |
 
 The one load-bearing rule: **core never imports from a shell, the DOM, React,
 or any player SDK.** It declares adapter interfaces; shells inject
@@ -70,6 +71,9 @@ direct-URL streams.
 IPTV + EPG is **off by default** while that work is paused (see the roadmap).
 Opt in on web with `VITE_IPTV_ENABLED=true` in the same `.env`; the RN shell's
 gate is a constant in `packages/shell-rn/src/features.ts`.
+
+"Skip intro" works in `pnpm dev`. A web build needs a relay for it that you host:
+see [`packages/segments-relay`](packages/segments-relay/README.md).
 
 The **RN shell** runs in an Expo dev client (a custom native build, not Expo
 Go). Android first:

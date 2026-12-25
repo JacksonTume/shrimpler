@@ -12,6 +12,8 @@ interface ImportMetaEnv {
   readonly VITE_REALDEBRID_TOKEN?: string;
   /** Opt in to the IPTV/EPG subsystem ("true"); off otherwise — see features.ts. */
   readonly VITE_IPTV_ENABLED?: string;
+  /** Address of a segments relay, for "Skip intro" — see features.ts. */
+  readonly VITE_SEGMENTS_URL?: string;
 }
 
 interface ImportMeta {

@@ -6,6 +6,8 @@
 // Read at call time (not captured in a module const) so a test can flip one with
 // vi.stubEnv without reordering imports.
 
+import { SEGMENTS_DEV_PATH } from "./segments-dev-path";
+
 /**
  * IPTV + EPG (§8, ADR-0006/ADR-0015). **Off unless opted in** with
  * `VITE_IPTV_ENABLED=true` in a git-ignored `.env` (see .env.example).
@@ -20,4 +22,16 @@
  */
 export function isIptvEnabled(): boolean {
   return import.meta.env.VITE_IPTV_ENABLED === "true";
+}
+
+/**
+ * Where to look up intros and credits (ADR-0035), or null when there is no way
+ * to: IntroDB doesn't let other websites read its answers, so a build needs the
+ * address of a relay (`packages/segments-relay`) in `VITE_SEGMENTS_URL`. The dev
+ * server is its own relay (see vite.config.ts).
+ */
+export function segmentsUrl(): string | null {
+  const url = import.meta.env.VITE_SEGMENTS_URL?.trim().replace(/\/+$/, "");
+  if (url) return url;
+  return import.meta.env.DEV ? SEGMENTS_DEV_PATH : null;
 }

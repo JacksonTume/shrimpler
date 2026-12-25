@@ -1,0 +1,8 @@
+{
+  // Cloudflare Workers settings; see README.md for how to deploy.
+  "name": "shrimpler-segments",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // On by default for new Workers. The addresses say what is being watched.
+  "observability": { "enabled": false },
+}

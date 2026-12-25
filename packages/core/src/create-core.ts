@@ -74,6 +74,9 @@ export interface CoreDependencies {
   /** Debrid resolver (§6.4, ADR-0013). Undefined until the shell supplies a
    *  user token; a single provider in v1 (Real-Debrid). */
   debrid?: DebridProvider;
+  /** Where to look up intros and credits, if not at IntroDB itself; null when
+   *  the shell has no way to (ADR-0035). */
+  segmentsUrl?: string | null;
   /** Observability hook for skipped/failed addons (seed of the §13.6 debug mode). */
   onError?: AddonEngineErrorHandler;
   /** Override the engine's per-resource timeouts (defaults per §6.2). */
@@ -175,7 +178,12 @@ export async function createCore(deps: CoreDependencies): Promise<Core> {
     canPlayCodec: deps.canPlayCodec,
     loadPreferences: () => loadSourcePreferences(deps.storage),
   });
-  const segments = createSegmentService({ http: deps.http, cache, metadata });
+  const segments = createSegmentService({
+    http: deps.http,
+    cache,
+    metadata,
+    baseUrl: deps.segmentsUrl,
+  });
   const discovery = createDiscoveryService({ addons });
   const titleIdKey = (id: ContentId, type: MediaType) =>
     `title-id/${type}/${id}`;

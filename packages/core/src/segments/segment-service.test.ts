@@ -4,7 +4,7 @@ import type { HttpResponse } from "../adapters/http";
 import { createTtlCache } from "../cache";
 import { createSegmentService } from "./segment-service";
 
-function setup(body: unknown, status = 200) {
+function setup(body: unknown, status = 200, baseUrl?: string | null) {
   const store = new Map<string, unknown>();
   let now = 0;
   const get = vi.fn((_url: string) =>
@@ -16,6 +16,7 @@ function setup(body: unknown, status = 200) {
   );
   const service = createSegmentService({
     http: { get },
+    baseUrl,
     cache: createTtlCache({
       now: () => now,
       storage: {
@@ -45,6 +46,17 @@ describe("SegmentService (ADR-0032)", () => {
     expect(get.mock.calls[0]![0]).toMatch(
       /\/segments\?imdb_id=tt7&season=2&episode=5$/,
     );
+  });
+
+  it("asks a relay instead, or nobody", async () => {
+    const relayed = setup({ intro: INTRO }, 200, "https://relay.example");
+    await relayed.service.getSegments("tt7:2:5");
+    expect(relayed.get.mock.calls[0]![0]).toBe(
+      "https://relay.example/segments?imdb_id=tt7&season=2&episode=5",
+    );
+    const none = setup({ intro: INTRO }, 200, null);
+    expect(await none.service.getSegments("tt7:2:5")).toEqual({});
+    expect(none.get).not.toHaveBeenCalled();
   });
 
   it("asks again soon about an episode without times", async () => {
