@@ -110,6 +110,20 @@ describe("SettingsScreen", () => {
     );
   });
 
+  it("offers to skip intros only when they can be looked up", () => {
+    const isOffered = () => {
+      cleanup();
+      renderSettings({ storage: memoryStorage() });
+      return screen.queryByText(labels.skipSegmentsLabel) !== null;
+    };
+    expect(isOffered()).toBe(true); // the dev server passes it on
+    vi.stubEnv("DEV", false);
+    expect(isOffered()).toBe(false);
+    vi.stubEnv("VITE_SEGMENTS_URL", "https://relay.example/");
+    expect(isOffered()).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
   it("says so when a backup can't be made", async () => {
     renderSettings({ storage: memoryStorage({ "addons/installed": "?" }) });
     fireEvent.click(screen.getByRole("button", { name: labels.backupSave }));

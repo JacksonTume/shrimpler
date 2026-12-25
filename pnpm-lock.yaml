@@ -45,6 +45,8 @@ importers:
 
   packages/core: {}
 
+  packages/segments-relay: {}
+
   packages/shared-ui:
     dependencies:
       '@shrimpler/core':

@@ -32,6 +32,13 @@ module.exports = {
       to: { path: "node_modules" },
     },
     {
+      name: "relay-stands-alone",
+      severity: "error",
+      comment: "The relay is deployed on its own (ADR-0035).",
+      from: { path: "^packages/segments-relay" },
+      to: { pathNot: "^packages/segments-relay" },
+    },
+    {
       name: "shared-ui-not-to-shells",
       severity: "error",
       comment:

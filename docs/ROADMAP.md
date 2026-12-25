@@ -6,7 +6,7 @@ honest — this file is the entry point for anyone (human or agent) picking up
 work. Architectural decisions live in [adr/](adr/README.md); do not re-litigate
 them here.
 
-_Last updated: 2026-12-23_
+_Last updated: 2026-12-25_
 
 ## Next up
 
@@ -102,8 +102,9 @@ services are not wanted. Each item lands as its own PR.
 - [x] Explain why a source was picked, with one tap to change it (2026-12-23,
       ADR-0031)
 - [x] Skip intro and outro
-      (2026-12-23, [ADR-0032](adr/ADR-0032-skip-intros-with-introdb.md)). **Still
-      open:** whether IntroDB answers a browser (CORS) is unconfirmed
+      (2026-12-23, [ADR-0032](adr/ADR-0032-skip-intros-with-introdb.md)). IntroDB
+      refuses browsers, so a web build needs a relay (2026-12-25,
+      [ADR-0035](adr/ADR-0035-relay-for-introdb.md))
 - [x] Subtitle size, colour and position
       (2026-12-23, [ADR-0033](adr/ADR-0033-subtitle-look-and-languages.md))
 - [x] Second-choice subtitle and audio languages; automatic forced subtitles

@@ -8,7 +8,7 @@ import { parseId } from "../metadata/parse-id";
 import type { MetadataResolver } from "../metadata/resolver";
 import type { ContentId } from "../types/ids";
 
-const BASE_URL = "https://api.introdb.app";
+const INTRODB_URL = "https://api.introdb.app";
 const TIMEOUT_MS = 8000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Times hardly change once someone has entered them. */
@@ -39,6 +39,9 @@ export interface SegmentServiceDeps {
   http: Pick<HttpAdapter, "get">;
   cache: Pick<TtlCache, "getOrCompute">;
   metadata: Pick<MetadataResolver, "resolveStreamId">;
+  /** Where to ask, if not IntroDB itself: a relay that answers the same way
+   *  (ADR-0035). Null when there is no way to ask, and nothing is sent. */
+  baseUrl?: string | null;
 }
 
 function readSegment(value: unknown): Segment | undefined {
@@ -54,6 +57,7 @@ export function createSegmentService({
   http,
   cache,
   metadata,
+  baseUrl = INTRODB_URL,
 }: SegmentServiceDeps): SegmentService {
   async function fetchSegments(
     imdbId: string,
@@ -61,7 +65,7 @@ export function createSegmentService({
     episode: number,
   ): Promise<EpisodeSegments> {
     const response = await http.get(
-      `${BASE_URL}/segments?imdb_id=${imdbId}&season=${season}&episode=${episode}`,
+      `${baseUrl}/segments?imdb_id=${imdbId}&season=${season}&episode=${episode}`,
       { timeoutMs: TIMEOUT_MS },
     );
     if (response.status === 404) return {}; // an episode it doesn't know
@@ -76,6 +80,7 @@ export function createSegmentService({
 
   return {
     async getSegments(id) {
+      if (baseUrl === null) return {};
       try {
         const streamId = await metadata.resolveStreamId(id, "series");
         const { imdbId, season, episode } = parseId(streamId ?? id);

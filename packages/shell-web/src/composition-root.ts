@@ -23,7 +23,7 @@ import { TMDB_API_KEY_STORAGE_KEY } from "@shrimpler/shared-ui";
 import { Html5VideoPlayerAdapter } from "./players/html5-video";
 import { IdbStorageAdapter } from "./adapters/idb-storage";
 import { WebStorageAdapter } from "./adapters/web-storage";
-import { isIptvEnabled } from "./features";
+import { isIptvEnabled, segmentsUrl } from "./features";
 import { createCodecSupport } from "./players/codec-support";
 
 /** url-encode a flat string map as an application/x-www-form-urlencoded body. */
@@ -212,6 +212,7 @@ export async function createWebCore(): Promise<Core> {
     // Off by default (features.ts): no internal IPTV addon and no background
     // playlist/EPG refresh, so dev builds stay off real subscription servers.
     features: { iptv: isIptvEnabled() },
+    segmentsUrl: segmentsUrl(),
     // Large IPTV content snapshots go to IndexedDB (localStorage would overflow);
     // it falls back to `storage` if IndexedDB is unavailable (ADR-0006).
     iptvCacheStorage: new IdbStorageAdapter(storage),

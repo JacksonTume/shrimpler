@@ -23,6 +23,7 @@ import {
 } from "@shrimpler/shared-ui";
 import { QUALITY_CHOICES } from "@shrimpler/core";
 import type { DebridChoice } from "@shrimpler/shared-ui";
+import { segmentsUrl } from "../features";
 import { setFocus, useBackHandler } from "../focus";
 import { BackupCard } from "../components/BackupCard";
 import { Button, Callout, Card, Screen, TextField } from "../ui";
@@ -377,7 +378,7 @@ function StoredSettings({ reloadCore }: { reloadCore: () => Promise<void> }) {
       </SettingKey>
       <SourcePreferencesCards />
       <AutoNextCard />
-      <SkipSegmentsCard />
+      {segmentsUrl() !== null && <SkipSegmentsCard />}
       <WatchedTitlesCard />
     </>
   );

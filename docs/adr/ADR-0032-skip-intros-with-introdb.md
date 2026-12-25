@@ -38,6 +38,6 @@ databases have the times, looked up by title, season and episode.
 ## Consequences
 
 - Shows without an IMDb id, and specials, have no button.
-- **Unconfirmed:** whether the service allows calls from a browser (CORS). If it
-  doesn't, nothing is shown on web, and it needs a proxy or another service.
+- The service doesn't allow calls from a browser (CORS, checked on 2026-12-24), so
+  the web app needs a relay: [ADR-0035](ADR-0035-relay-for-introdb.md).
 - The app only reads. Sending times in would need a key per user.

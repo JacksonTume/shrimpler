@@ -16,12 +16,13 @@ Native shell (`shell-rn`, Expo).
 
 ## Packages and the boundary
 
-| Package              | Role                                                                     |
-| -------------------- | ------------------------------------------------------------------------ |
-| `packages/core`      | Pure-TS brain. Declares adapter interfaces; zero npm/runtime deps        |
-| `packages/shared-ui` | React view-model hooks (`CoreProvider`/`useCore`, `use*`) + `labels`     |
-| `packages/shell-web` | Vite + React DOM; Reef UI in `src/ui/`; spatial-nav focus (ADR-0010)     |
-| `packages/shell-rn`  | Expo dev client, Android first; Reef port in `src/ui/` (RN `StyleSheet`) |
+| Package                   | Role                                                                     |
+| ------------------------- | ------------------------------------------------------------------------ |
+| `packages/core`           | Pure-TS brain. Declares adapter interfaces; zero npm/runtime deps        |
+| `packages/shared-ui`      | React view-model hooks (`CoreProvider`/`useCore`, `use*`) + `labels`     |
+| `packages/shell-web`      | Vite + React DOM; Reef UI in `src/ui/`; spatial-nav focus (ADR-0010)     |
+| `packages/shell-rn`       | Expo dev client, Android first; Reef port in `src/ui/` (RN `StyleSheet`) |
+| `packages/segments-relay` | Optional server for "Skip intro" on web builds (ADR-0035); stands alone  |
 
 - **core never imports** a shell, shared-ui, React, the DOM, or any npm package
   (ADR-0001). Enforced by dependency-cruiser (`.dependency-cruiser.cjs`), core's
@@ -39,7 +40,7 @@ pnpm verify     # lint + depcruise + typecheck + test + web build — must pass
 pnpm format     # Prettier check — NOT part of verify or CI; run it too
 pnpm dev        # web shell
 pnpm smoke <manifest-url>                    # drive the addon engine in Node
-npx vitest run --project <core|shared-ui|shell-web|shell-rn>
+npx vitest run --project <core|shared-ui|shell-web|shell-rn|segments-relay>
 pnpm --filter @shrimpler/shell-rn android    # build/install the dev client
 ```
 

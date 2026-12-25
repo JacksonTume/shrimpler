@@ -15,3 +15,4 @@ coverage/
 android/
 ios/
 .expo/
+.wrangler/
