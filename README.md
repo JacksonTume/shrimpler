@@ -83,7 +83,7 @@ pnpm --filter @shrimpler/shell-rn android   # build + install the dev client
 pnpm --filter @shrimpler/shell-rn start     # Metro for an installed dev client
 ```
 
-Current status and what to work on next: [docs/ROADMAP.md](docs/ROADMAP.md).
+Background to the plans, and dependency holds: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Testing
 

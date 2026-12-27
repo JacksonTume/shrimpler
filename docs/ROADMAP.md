@@ -1,12 +1,13 @@
 # Roadmap
 
-Working status of the build phases from [TECHNICAL_SPEC.md](TECHNICAL_SPEC.md)
-§11. Check items off (with a date) as they land, and keep "Next up"
-honest — this file is the entry point for anyone (human or agent) picking up
-work. Architectural decisions live in [adr/](adr/README.md); do not re-litigate
+Background to the build phases from [TECHNICAL_SPEC.md](TECHNICAL_SPEC.md)
+§11. Architectural decisions live in [adr/](adr/README.md); do not re-litigate
 them here.
 
-_Last updated: 2026-12-25_
+> **Status is no longer kept here.** What is next and how far each item is live in
+> tarmap, the maintainer's private tracker (project `shrimpler`). The checkboxes and
+> "Next up" below are a record up to 2026-12-25: don't check items off or add new ones.
+> Dependency holds, open decisions and the background to the plans are still kept here.
 
 ## Next up
 
@@ -410,5 +411,3 @@ check that needs no device).
   strings via `shared-ui/src/labels`; boundary rules per ADR-0001.
 - Neutrality is a hard scope rule (CONTRIBUTING.md): no bundled sources,
   no source URLs in code, docs, or examples.
-- When a roadmap item lands, check it off here with the date and update
-  "Next up".

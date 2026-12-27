@@ -716,7 +716,7 @@ official-store presence is upside pursued via disciplined neutral framing.
 ### Phase 2 — Second shell + IPTV
 
 > **Superseded in part:** the second shell shipped as an Expo **mobile** shell; tvOS and
-> other TV work moved to Phase 3. See [ROADMAP.md](ROADMAP.md) for actual status.
+> other TV work moved to Phase 3. See [ROADMAP.md](ROADMAP.md) for the background.
 
 - Bring up the other shell (share core + view-models).
 - IPTV internal addon: M3U + Xtream ingest, EPG pipeline + guide UI.
