@@ -23,8 +23,8 @@ Project slug: `shrimpler`.
 - At the start of roadmap work, call `briefing` with this project. `get_work` with this project
   says what is next.
 - A ticket is a tarmap item, named by its number. When the owner says #27, and isn't talking
-  about a pull request, read `shrimpler#27`. Write it that way in pull requests, docs and notes
-  too, because GitHub turns a bare `#27` into a link to its own issue or pull request.
+  about a pull request, read `shrimpler#27`. Write it that way in commits, pull requests, docs
+  and notes too, because GitHub turns a bare `#27` into a link to its own issue or pull request.
 - A bare `#27` already in the repo or in an item's notes may be either: GitHub's, if it was
   written before tarmap numbered its items, or the item's. See which title fits, and ask if that
   doesn't settle it.
@@ -74,8 +74,7 @@ Design docs stay in this repo. Keep status and progress in tarmap only.
 ## Commands
 
 ```sh
-pnpm verify     # lint + depcruise + typecheck + test + web build — must pass
-pnpm format     # Prettier check — NOT part of verify or CI; run it too
+pnpm verify     # format check, lint, depcruise, typecheck, test, web build — must pass
 pnpm dev        # web shell
 pnpm smoke <manifest-url>                    # drive the addon engine in Node
 npx vitest run --project <core|shared-ui|shell-web|shell-rn|segments-relay>

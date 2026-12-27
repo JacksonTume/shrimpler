@@ -7,7 +7,7 @@ them here.
 > **Status is no longer kept here.** What is next and how far each item is live in
 > tarmap, the maintainer's private tracker (project `shrimpler`). The checkboxes and
 > "Next up" below are a record up to 2026-12-25: don't check items off or add new ones.
-> Dependency holds and the background to the plans are still kept here.
+> Dependency holds, open decisions and the background to the plans are still kept here.
 
 ## Next up
 
