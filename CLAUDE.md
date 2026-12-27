@@ -6,13 +6,51 @@ Native shell (`shell-rn`, Expo).
 
 ## Where to look
 
-- **`docs/ROADMAP.md`** — current status, "Next up", paused work, dependency holds.
-  Start every session here. All dated or status-bearing detail lives there, not in
-  this file.
+- **tarmap** — what is next, and the status of every ticket. Start every session there;
+  see [Roadmap](#roadmap) below.
+- `docs/ROADMAP.md` — background to the plans, why IPTV is paused, dependency holds. Its
+  checkboxes are a record up to 2026-12-25, not the current status.
 - `docs/TECHNICAL_SPEC.md` — architecture and domain model. Phasing notes in it
   marked "superseded" defer to the roadmap.
 - `docs/adr/` — decisions. Don't re-litigate one; a change gets a new superseding ADR.
 - `README.md` — dev setup, credentials, test commands. `CONTRIBUTING.md` — scope rules.
+
+## Roadmap
+
+This project's tickets, with their status and order, live in tarmap, via the `tarmap` MCP server.
+Project slug: `shrimpler`.
+
+- At the start of roadmap work, call `briefing` with this project. `get_work` with this project
+  says what is next.
+- A ticket is a tarmap item, named by its number. When the owner says #27, and isn't talking
+  about a pull request, read `shrimpler#27`. Write it that way in pull requests, docs and notes
+  too, because GitHub turns a bare `#27` into a link to its own issue or pull request.
+- A bare `#27` already in the repo or in an item's notes may be either: GitHub's, if it was
+  written before tarmap numbered its items, or the item's. See which title fits, and ask if that
+  doesn't settle it.
+- Don't open GitHub issues, or track status in them. The existing ones are older than tarmap, and
+  many are out of date. Don't edit or close them unless the owner asks.
+- Keep each item's status at its stage: `todo` (needs grilling), `grilling`, `ready`
+  (requirements settled, in its notes), `doing`, `review` (in code review; back to `doing` if
+  changes are needed), `done` when approved and verified. Change it when the stage changes, not
+  at the end.
+- In a pull request's description, write `Closes shrimpler#27` if merging finishes the item, or
+  `Part of shrimpler#27` if something is left, such as a check with real credentials. Opening it
+  then moves the item to `review`, and merging it to `done` or back to `doing`. An item in the
+  title counts as `Closes`, unless the description says `Part of`.
+- If a ticket can only be implemented after others in this project, name them in its `waits_on`,
+  not in its notes. Before starting one that waited, check that its requirements still fit what
+  was built.
+- Before setting a milestone to `done`, check its description. If something in it is missing, add
+  tickets for that to the milestone instead.
+- Add work you discover to the backlog with `create_items`.
+- Label a ticket when you create it, with labels from the project's list if they fit. Don't put
+  the kind of work, such as "Spike:", in the title.
+- Before finishing, post a journal entry: what changed, what was decided, what is next. If it is
+  about one ticket, name that in `item`. A ticket's notes hold only its settled requirements, not
+  its progress.
+
+Design docs stay in this repo. Keep status and progress in tarmap only.
 
 ## Packages and the boundary
 
@@ -72,6 +110,4 @@ the RN bundle without a device, run `pnpm exec expo export --platform android` i
 - Credentials (TMDB key, Real-Debrid token, IPTV accounts) are user-supplied and
   stored locally. Dev values go in git-ignored `packages/shell-web/.env`; never commit
   them.
-- When a roadmap item lands, check it off in `docs/ROADMAP.md` with the date and
-  update "Next up".
 - Commits: single-line title only — no body, no trailers, no `Signed-off-by`.
