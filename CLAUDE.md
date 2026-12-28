@@ -41,6 +41,10 @@ Project slug: `shrimpler`.
 - If a ticket can only be implemented after others in this project, name them in its `waits_on`,
   not in its notes. Before starting one that waited, check that its requirements still fit what
   was built.
+- When only the owner can take a ticket's next step, say what that is in its `needs_owner`, in one
+  line, and remove it once they have. Don't set it to `blocked` for that.
+- `on_hold` means that the owner chose not to do a ticket for now. Set or end it only if they say
+  so or agree, and give the reason in a journal entry on the ticket.
 - Before setting a milestone to `done`, check its description. If something in it is missing, add
   tickets for that to the milestone instead.
 - Add work you discover to the backlog with `create_items`.
